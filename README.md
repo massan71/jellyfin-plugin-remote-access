@@ -73,3 +73,7 @@ cd JellyfinRemoteAccess/Jellyfin.Plugin.RemoteAccess && DOTNET_ROOT=/opt/homebre
 3. Dashboard → Plugin → **Remote Access Wizard**.
 
 Con Docker, l'UPnP funziona solo con `network_mode: host`.
+
+## Licenza
+
+[GPL-3.0](LICENSE), come gli altri plugin Jellyfin.
