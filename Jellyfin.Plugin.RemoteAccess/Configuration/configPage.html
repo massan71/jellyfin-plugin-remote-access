@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="utf-8">
+    <title>Remote Access Wizard</title>
+</head>
+<body>
+<div id="RemoteAccessWizardPage" data-role="page" class="page type-interior pluginConfigurationPage"
+     data-require="emby-input,emby-button,emby-select,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <h2 class="sectionTitle">Remote Access Wizard</h2>
+            <p>Rende Jellyfin raggiungibile da Internet con il minimo intervento.</p>
+
+            <!-- 1. Diagnosi -->
+            <div class="verticalSection">
+                <h3 class="sectionTitle">1. Diagnosi di rete</h3>
+                <button is="emby-button" type="button" id="btnDiagnose" class="raised button-submit block">
+                    <span>Analizza la mia rete</span>
+                </button>
+                <div id="diagnosticsResult" class="fieldDescription" style="margin-top:1em;"></div>
+            </div>
+
+            <!-- 2. Sicurezza -->
+            <div class="verticalSection">
+                <h3 class="sectionTitle">2. Controlli di sicurezza</h3>
+                <div id="securityResult" class="fieldDescription"></div>
+            </div>
+
+            <!-- 3. Metodo -->
+            <form id="RemoteAccessWizardForm">
+                <div class="verticalSection">
+                    <h3 class="sectionTitle">3. Metodo di accesso</h3>
+                    <div class="selectContainer">
+                        <select is="emby-select" id="method" label="Metodo">
+                            <option value="None">Disattivato</option>
+                            <option value="PortMapping">Apertura automatica porta (UPnP / NAT-PMP)</option>
+                            <option value="TailscaleFunnel" disabled>Tailscale Funnel (prossimamente)</option>
+                            <option value="VpsRelay" disabled>Relay su VPS (prossimamente)</option>
+                        </select>
+                    </div>
+                    <div class="inputContainer">
+                        <input is="emby-input" type="number" id="publicPort" min="0" max="65535" label="Porta pubblica (0 = come quella locale)">
+                    </div>
+                    <div class="inputContainer">
+                        <input is="emby-input" type="number" id="remoteBitrate" min="0" label="Bitrate massimo remoto (bit/s)">
+                        <div class="fieldDescription">Con upload domestici limitati conviene restare sotto 8–10 Mbit/s.</div>
+                    </div>
+                </div>
+
+                <div class="verticalSection">
+                    <h3 class="sectionTitle">4. Nome host (DDNS)</h3>
+                    <div class="selectContainer">
+                        <select is="emby-select" id="ddnsProvider" label="Provider DNS">
+                            <option value="none">Nessuno</option>
+                            <option value="duckdns">DuckDNS (gratuito)</option>
+                            <option value="cloudflare">Cloudflare DNS (dominio proprio)</option>
+                        </select>
+                    </div>
+                    <div class="inputContainer">
+                        <input is="emby-input" type="text" id="ddnsHostname" label="Nome host pubblico" placeholder="miojellyfin.duckdns.org">
+                    </div>
+                    <div class="inputContainer">
+                        <input is="emby-input" type="password" id="ddnsToken" label="Token" autocomplete="off">
+                        <div class="fieldDescription" id="ddnsTokenHelp"></div>
+                    </div>
+                    <button is="emby-button" type="button" id="btnDdnsNow" class="raised block">
+                        <span>Salva e aggiorna il DNS ora</span>
+                    </button>
+                </div>
+
+                <div class="verticalSection">
+                    <h3 class="sectionTitle">5. Certificato HTTPS (Let's Encrypt)</h3>
+                    <p class="fieldDescription">
+                        Il certificato viene ottenuto con la verifica DNS-01 tramite il provider DNS qui sopra:
+                        non serve aprire la porta 80. Viene rinnovato da solo 30 giorni prima della scadenza.
+                    </p>
+                    <div class="checkboxContainer">
+                        <label>
+                            <input is="emby-checkbox" type="checkbox" id="enableAcme">
+                            <span>Ottieni e rinnova il certificato automaticamente</span>
+                        </label>
+                    </div>
+                    <div class="inputContainer">
+                        <input is="emby-input" type="email" id="acmeEmail" label="Email (avvisi di scadenza)">
+                    </div>
+                    <div class="checkboxContainer">
+                        <label>
+                            <input is="emby-checkbox" type="checkbox" id="acmeAcceptTerms">
+                            <span>Accetto i <a href="https://letsencrypt.org/repository/" target="_blank" rel="noopener">termini di Let's Encrypt</a></span>
+                        </label>
+                    </div>
+                    <div class="checkboxContainer">
+                        <label>
+                            <input is="emby-checkbox" type="checkbox" id="acmeUseStaging">
+                            <span>Ambiente di prova (certificato non valido, per fare test senza limiti)</span>
+                        </label>
+                    </div>
+                    <button is="emby-button" type="button" id="btnCertNow" class="raised block">
+                        <span>Salva e richiedi il certificato ora</span>
+                    </button>
+                    <div id="actionResult" class="fieldDescription" style="margin-top:1em;"></div>
+                </div>
+                <button is="emby-button" type="submit" class="raised button-submit block">
+                    <span>Applica</span>
+                </button>
+            </form>
+
+            <!-- Stato -->
+            <div class="verticalSection">
+                <h3 class="sectionTitle">Stato</h3>
+                <div id="statusResult" class="fieldDescription"></div>
+            </div>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        (function () {
+            const pluginId = '44ab7aab-958d-479a-b235-4c27021c605d';
+            const page = document.querySelector('#RemoteAccessWizardPage');
+
+            // expectJson = false per gli endpoint che rispondono 204 senza corpo.
+            function api(method, path, body, expectJson = true) {
+                return ApiClient.ajax({
+                    type: method,
+                    url: ApiClient.getUrl('RemoteAccessWizard/' + path),
+                    data: body ? JSON.stringify(body) : undefined,
+                    contentType: 'application/json',
+                    dataType: expectJson ? 'json' : undefined
+                });
+            }
+
+            const tokenHelp = {
+                none: '',
+                duckdns: 'Il token che trovi su duckdns.org dopo il login.',
+                cloudflare: 'API token Cloudflare con permesso "Zone → DNS → Edit". Il record viene creato senza proxy (nuvola grigia).'
+            };
+
+            function updateTokenHelp() {
+                page.querySelector('#ddnsTokenHelp').textContent = tokenHelp[page.querySelector('#ddnsProvider').value] || '';
+            }
+
+            function fmtDate(value) {
+                return value ? new Date(value).toLocaleString() : '—';
+            }
+
+            // Copia i campi del form nella configurazione e la salva.
+            function saveForm() {
+                return ApiClient.getPluginConfiguration(pluginId).then(config => {
+                    config.RemoteBitrateLimit = parseInt(page.querySelector('#remoteBitrate').value, 10) || 0;
+                    config.DdnsProvider = page.querySelector('#ddnsProvider').value;
+                    config.DdnsHostname = page.querySelector('#ddnsHostname').value.trim();
+                    config.DdnsToken = page.querySelector('#ddnsToken').value.trim();
+                    config.EnableAcme = page.querySelector('#enableAcme').checked;
+                    config.AcmeEmail = page.querySelector('#acmeEmail').value.trim();
+                    config.AcmeAcceptTerms = page.querySelector('#acmeAcceptTerms').checked;
+                    config.AcmeUseStaging = page.querySelector('#acmeUseStaging').checked;
+                    return ApiClient.updatePluginConfiguration(pluginId, config);
+                });
+            }
+
+            function runAction(path, waitingText) {
+                const out = page.querySelector('#actionResult');
+                out.textContent = waitingText;
+                Dashboard.showLoadingMsg();
+                return saveForm()
+                    .then(() => api('POST', path))
+                    .then(r => { out.textContent = (r.Success ? '✅ ' : '⚠️ ') + r.Message; })
+                    .catch(() => { out.textContent = '⚠️ Operazione non riuscita: controlla il log del server.'; })
+                    .finally(() => { Dashboard.hideLoadingMsg(); loadStatus(); });
+            }
+
+            function escapeHtml(s) {
+                const d = document.createElement('div');
+                d.textContent = String(s ?? '');
+                return d.innerHTML;
+            }
+
+            function list(items) {
+                return items.length
+                    ? '<ul>' + items.map(i => '<li>' + escapeHtml(i) + '</li>').join('') + '</ul>'
+                    : '';
+            }
+
+            function loadStatus() {
+                api('GET', 'Status').then(s => {
+                    let html =
+                        'Metodo: <b>' + escapeHtml(s.Method) + '</b><br>' +
+                        'Porta mappata: ' + escapeHtml(s.MappedPublicPort ?? '—') + '<br>' +
+                        'Accesso remoto Jellyfin: ' + (s.RemoteAccessEnabled ? 'attivo' : 'disattivo') + '<br>' +
+                        'HTTPS: ' + (s.HttpsEnabled ? 'attivo' : '<b>disattivo</b> (sconsigliato su Internet)') + '<br>' +
+                        'Nome host: ' + escapeHtml(s.Hostname || '—') +
+                        (s.LastPublishedIp ? ' → ' + escapeHtml(s.LastPublishedIp) + ' (' + fmtDate(s.LastDdnsUpdateUtc) + ')' : '') + '<br>' +
+                        'Certificato: ' + (s.CertificateExpiresUtc ? 'valido fino al ' + fmtDate(s.CertificateExpiresUtc) : (escapeHtml(s.AcmeBlockedReason) || 'non ancora emesso'));
+                    if (s.LastDdnsError) {
+                        html += '<br>⚠️ DNS: ' + escapeHtml(s.LastDdnsError);
+                    }
+                    if (s.LastAcmeError) {
+                        html += '<br>⚠️ Let\'s Encrypt: ' + escapeHtml(s.LastAcmeError);
+                    }
+                    if (s.RestartPending) {
+                        html += '<br><b>🔄 Riavvia Jellyfin per applicare il nuovo certificato.</b>';
+                    }
+                    page.querySelector('#statusResult').innerHTML = html;
+                });
+            }
+
+            function loadSecurity() {
+                api('GET', 'Security').then(w => {
+                    page.querySelector('#securityResult').innerHTML = w.length
+                        ? '⚠️ Da risolvere prima di esporre il server:' + list(w)
+                        : '✅ Nessun problema rilevato.';
+                });
+            }
+
+            page.querySelector('#btnDiagnose').addEventListener('click', function () {
+                const out = page.querySelector('#diagnosticsResult');
+                out.textContent = 'Analisi in corso…';
+                Dashboard.showLoadingMsg();
+                api('GET', 'Diagnostics').then(d => {
+                    out.innerHTML =
+                        'IP pubblico: <b>' + escapeHtml(d.PublicIp ?? 'sconosciuto') + '</b><br>' +
+                        'Router UPnP/NAT-PMP: ' + (d.UpnpAvailable ? 'sì (IP WAN ' + escapeHtml(d.RouterExternalIp ?? '?') + ')' : 'no') + '<br>' +
+                        'CGNAT / doppio NAT: ' + (d.IsCgnat ? 'sì' : 'no') + '<br>' +
+                        'Docker: ' + (d.RunningInDocker ? 'sì' : 'no') + '<br>' +
+                        'Metodo consigliato: <b>' + escapeHtml(d.Recommended) + '</b>' +
+                        list(d.Notes);
+                    const select = page.querySelector('#method');
+                    if (!select.querySelector('option[value="' + d.Recommended + '"]').disabled) {
+                        select.value = d.Recommended;
+                    }
+                }).catch(() => {
+                    out.textContent = 'Diagnosi non riuscita: controlla il log del server.';
+                }).finally(() => Dashboard.hideLoadingMsg());
+            });
+
+            page.querySelector('#ddnsProvider').addEventListener('change', updateTokenHelp);
+            page.querySelector('#btnDdnsNow').addEventListener('click', () =>
+                runAction('Ddns/Update', 'Aggiornamento del DNS in corso…'));
+            page.querySelector('#btnCertNow').addEventListener('click', () =>
+                runAction('Certificate/Issue', 'Richiesta del certificato in corso: può durare qualche minuto (attesa della propagazione DNS)…'));
+
+            page.addEventListener('pageshow', function () {
+                Dashboard.showLoadingMsg();
+                ApiClient.getPluginConfiguration(pluginId).then(config => {
+                    page.querySelector('#method').value = config.Method;
+                    page.querySelector('#publicPort').value = config.PublicPort;
+                    page.querySelector('#remoteBitrate').value = config.RemoteBitrateLimit;
+                    page.querySelector('#ddnsProvider').value = config.DdnsProvider || 'none';
+                    page.querySelector('#ddnsHostname').value = config.DdnsHostname || '';
+                    page.querySelector('#ddnsToken').value = config.DdnsToken || '';
+                    page.querySelector('#enableAcme').checked = !!config.EnableAcme;
+                    page.querySelector('#acmeEmail').value = config.AcmeEmail || '';
+                    page.querySelector('#acmeAcceptTerms').checked = !!config.AcmeAcceptTerms;
+                    page.querySelector('#acmeUseStaging').checked = !!config.AcmeUseStaging;
+                    updateTokenHelp();
+                    Dashboard.hideLoadingMsg();
+                });
+                loadSecurity();
+                loadStatus();
+            });
+
+            page.querySelector('#RemoteAccessWizardForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                Dashboard.showLoadingMsg();
+                const method = page.querySelector('#method').value;
+                const publicPort = parseInt(page.querySelector('#publicPort').value, 10) || 0;
+
+                saveForm()
+                  .then(() => api('POST', 'Apply', { Method: method, PublicPort: publicPort }, false))
+                  .then(() => {
+                      Dashboard.processPluginConfigurationUpdateResult();
+                      setTimeout(loadStatus, 15000);
+                  })
+                  .catch(() => Dashboard.alert('Applicazione non riuscita: controlla il log del server.'))
+                  .finally(() => Dashboard.hideLoadingMsg());
+                return false;
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>
