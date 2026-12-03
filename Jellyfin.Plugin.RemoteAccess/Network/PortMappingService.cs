@@ -15,6 +15,7 @@ public class PortMappingService
     private readonly SemaphoreSlim _lock = new(1, 1);
     private INatDevice? _device;
     private Mapping? _activeMapping;
+    private bool _orphansCleaned;
 
     public PortMappingService(ILogger<PortMappingService> logger)
     {
@@ -72,6 +73,22 @@ public class PortMappingService
                 return false;
             }
 
+            // La porta è cambiata (es. HTTP → HTTPS, o porta pubblica modificata): chiudi la vecchia.
+            if (_activeMapping is { } previous
+                && (previous.PublicPort != publicPort || previous.PrivatePort != privatePort))
+            {
+                await TryDeleteAsync(device, previous).ConfigureAwait(false);
+                _activeMapping = null;
+            }
+
+            // Una volta per avvio: chiudi le porte lasciate aperte da configurazioni precedenti
+            // (mappature permanenti, crash, porta cambiata a server spento).
+            if (!_orphansCleaned)
+            {
+                await RemoveOrphanMappingsAsync(device, privatePort, publicPort).ConfigureAwait(false);
+                _orphansCleaned = true;
+            }
+
             var requested = new Mapping(Protocol.Tcp, privatePort, publicPort, lifetimeSeconds, MappingDescription);
             try
             {
@@ -110,6 +127,56 @@ public class PortMappingService
         finally
         {
             _lock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Rimuove dal router le mappature create da questo plugin con porte diverse da quelle attuali.
+    /// Solo UPnP permette di elencare le mappature; con NAT-PMP non serve, perché scadono da sole.
+    /// Nota: se più server sulla stessa rete usano il plugin, ognuno deve usare porte pubbliche diverse.
+    /// </summary>
+    private async Task RemoveOrphanMappingsAsync(INatDevice device, int privatePort, int publicPort)
+    {
+        if (device.NatProtocol != NatProtocol.Upnp)
+        {
+            return;
+        }
+
+        Mapping[] existing;
+        try
+        {
+            existing = await device.GetAllMappingsAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Il router non permette di elencare le mappature: salto la pulizia");
+            return;
+        }
+
+        foreach (var mapping in existing)
+        {
+            if (mapping.Protocol == Protocol.Tcp
+                && mapping.Description == MappingDescription
+                && (mapping.PublicPort != publicPort || mapping.PrivatePort != privatePort))
+            {
+                await TryDeleteAsync(device, mapping).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async Task TryDeleteAsync(INatDevice device, Mapping mapping)
+    {
+        try
+        {
+            await device.DeletePortMapAsync(mapping).ConfigureAwait(false);
+            _logger.LogInformation(
+                "Porta {Public} -> {Private} non più usata, chiusa sul router",
+                mapping.PublicPort,
+                mapping.PrivatePort);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Impossibile chiudere la vecchia porta {Port} sul router", mapping.PublicPort);
         }
     }
 

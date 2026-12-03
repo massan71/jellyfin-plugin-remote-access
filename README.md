@@ -3,7 +3,7 @@
 Rende Jellyfin raggiungibile da Internet con il minimo intervento dell'utente.
 Destinazione: **Jellyfin 10.11** (.NET 9).
 
-> Stato: **0.2.2**. Compila contro Jellyfin.Controller **10.11.0** (versione minima, tenuta fissa di
+> Stato: **0.2.3**. Compila contro Jellyfin.Controller **10.11.0** (versione minima, tenuta fissa di
 > proposito: compilare contro una 10.11.x più recente impedisce il caricamento sui server più vecchi).
 > Si avvia su Jellyfin 10.11 (Linux); non ancora collaudato contro Let's Encrypt / DuckDNS / Cloudflare.
 
@@ -78,7 +78,7 @@ che Jellyfin non trova in nessun repository).
 
 ## Installazione manuale
 
-1. Copia in `<cartella dati Jellyfin>/plugins/RemoteAccessWizard_0.2.2.0/` i file dello zip della release:
+1. Copia in `<cartella dati Jellyfin>/plugins/RemoteAccessWizard_0.2.3.0/` i file dello zip della release:
    `Jellyfin.Plugin.RemoteAccess.dll`, `Mono.Nat.dll`, `Certes.dll`, `BouncyCastle.Cryptography.dll`.
 2. Riavvia Jellyfin.
 3. Dashboard → Plugin → **Remote Access Wizard**.
