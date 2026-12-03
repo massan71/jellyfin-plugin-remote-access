@@ -1,14 +1,14 @@
 # Manifest for jprm (Jellyfin Plugin Repository Manager)
 name: "Remote Access Wizard"
 guid: "44ab7aab-958d-479a-b235-4c27021c605d"
-version: "0.2.4.0"
+version: "0.3.0.0"
 targetAbi: "10.11.0.0"
 framework: "net9.0"
 overview: "Reach Jellyfin from the Internet with minimal setup"
 description: >
   Network diagnostics (public IP, CGNAT, UPnP, Docker), automatic port forwarding on the
-  router via UPnP / NAT-PMP, security checks, DDNS (DuckDNS, Cloudflare) and Let's Encrypt
-  certificates via DNS-01. Coming soon: Tailscale Funnel and VPS relay.
+  router via UPnP / NAT-PMP, security checks, DDNS (DuckDNS, Cloudflare), Let's Encrypt
+  certificates via DNS-01, ntfy login alerts and approval of new devices. Coming soon: Tailscale Funnel and VPS relay.
 category: "General"
 owner: "massan71"
 artifacts:
@@ -17,6 +17,7 @@ artifacts:
   - "Certes.dll"
   - "BouncyCastle.Cryptography.dll"
 changelog: >
+  0.3.0: ntfy notifications for logins from outside the home network; approval of new devices through a link in the notification; check and one-click fix for administrators reachable from the Internet.
   0.2.4: user interface, messages, logs and documentation translated to English.
   0.2.3: ports no longer in use are closed on the router (changed port, mappings left over from previous configurations).
   0.2.2: permanent port mapping for UPnP routers that reject timed ones (error 725).

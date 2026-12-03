@@ -25,6 +25,16 @@
             <div class="verticalSection">
                 <h3 class="sectionTitle">2. Security checks</h3>
                 <div id="securityResult" class="fieldDescription"></div>
+                <div id="adminsBox" style="display:none; margin-top:1em;">
+                    <button is="emby-button" type="button" id="btnRestrictAdmins" class="raised block">
+                        <span>Allow administrators only from the home network</span>
+                    </button>
+                    <div class="fieldDescription">
+                        Administrators keep full access at home. To watch from outside, use a separate
+                        non-administrator user. Do this from the home network.
+                    </div>
+                    <div id="adminsResult" class="fieldDescription" style="margin-top:0.5em;"></div>
+                </div>
             </div>
 
             <!-- 3. Method -->
@@ -101,6 +111,58 @@
                     </button>
                     <div id="actionResult" class="fieldDescription" style="margin-top:1em;"></div>
                 </div>
+
+                <div class="verticalSection">
+                    <h3 class="sectionTitle">6. Login protection (ntfy notifications)</h3>
+                    <p class="fieldDescription">
+                        Notifications arrive on your phone through the free <a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy</a> app:
+                        install it and subscribe to the topic below. On ntfy.sh anyone who knows the topic name can read it,
+                        so keep the generated random name and do not share it.
+                    </p>
+                    <div class="inputContainer">
+                        <input is="emby-input" type="text" id="ntfyServer" label="ntfy server" placeholder="https://ntfy.sh">
+                    </div>
+                    <div class="inputContainer">
+                        <input is="emby-input" type="text" id="ntfyTopic" label="Topic" autocomplete="off">
+                    </div>
+                    <button is="emby-button" type="button" id="btnNtfyTopic" class="raised block">
+                        <span>Generate a random topic</span>
+                    </button>
+                    <div class="inputContainer" style="margin-top:1em;">
+                        <input is="emby-input" type="password" id="ntfyToken" label="Access token (optional)" autocomplete="off">
+                        <div class="fieldDescription">Only for protected topics or your own ntfy server.</div>
+                    </div>
+                    <button is="emby-button" type="button" id="btnNtfyTest" class="raised block">
+                        <span>Save and send a test notification</span>
+                    </button>
+                    <div id="ntfyResult" class="fieldDescription" style="margin-top:1em;"></div>
+
+                    <div class="checkboxContainer">
+                        <label>
+                            <input is="emby-checkbox" type="checkbox" id="notifyRemoteLogins">
+                            <span>Notify every login from outside the home network</span>
+                        </label>
+                    </div>
+                    <div class="checkboxContainer">
+                        <label>
+                            <input is="emby-checkbox" type="checkbox" id="requireDeviceApproval">
+                            <span>Approve new devices: a login from outside on a device never seen before is blocked until you approve it from the notification</span>
+                        </label>
+                        <div class="fieldDescription">
+                            Devices that sign in from the home network are trusted automatically. When you turn this on,
+                            the devices signed in right now are trusted too.
+                        </div>
+                    </div>
+
+                    <h4>Waiting for approval</h4>
+                    <div id="pendingDevices" class="fieldDescription"></div>
+                    <h4>Trusted devices</h4>
+                    <div id="trustedDevices" class="fieldDescription"></div>
+                    <button is="emby-button" type="button" id="btnTrustExisting" class="raised block">
+                        <span>Trust all devices signed in now</span>
+                    </button>
+                    <div id="devicesResult" class="fieldDescription" style="margin-top:1em;"></div>
+                </div>
                 <button is="emby-button" type="submit" class="raised button-submit block">
                     <span>Apply</span>
                 </button>
@@ -155,12 +217,17 @@
                     config.AcmeEmail = page.querySelector('#acmeEmail').value.trim();
                     config.AcmeAcceptTerms = page.querySelector('#acmeAcceptTerms').checked;
                     config.AcmeUseStaging = page.querySelector('#acmeUseStaging').checked;
+                    config.NtfyServer = page.querySelector('#ntfyServer').value.trim();
+                    config.NtfyTopic = page.querySelector('#ntfyTopic').value.trim();
+                    config.NtfyToken = page.querySelector('#ntfyToken').value.trim();
+                    config.NotifyRemoteLogins = page.querySelector('#notifyRemoteLogins').checked;
+                    config.RequireDeviceApproval = page.querySelector('#requireDeviceApproval').checked;
                     return ApiClient.updatePluginConfiguration(pluginId, config);
                 });
             }
 
-            function runAction(path, waitingText) {
-                const out = page.querySelector('#actionResult');
+            function runAction(path, waitingText, outId = 'actionResult') {
+                const out = page.querySelector('#' + outId);
                 out.textContent = waitingText;
                 Dashboard.showLoadingMsg();
                 return saveForm()
@@ -206,12 +273,81 @@
             }
 
             function loadSecurity() {
-                api('GET', 'Security').then(w => {
-                    page.querySelector('#securityResult').innerHTML = w.length
-                        ? '⚠️ Fix these before exposing the server:' + list(w)
+                api('GET', 'Security').then(r => {
+                    page.querySelector('#securityResult').innerHTML = r.Warnings.length
+                        ? '⚠️ Fix these before exposing the server:' + list(r.Warnings)
                         : '✅ No issues found.';
+                    page.querySelector('#adminsBox').style.display = r.AdminsWithRemoteAccess.length ? '' : 'none';
                 });
             }
+
+            let trustedCount = 0;
+
+            function deviceLine(d) {
+                return '<b>' + escapeHtml(d.DeviceName) + '</b> (' + escapeHtml(d.Client) + ') — ' + escapeHtml(d.UserName);
+            }
+
+            function loadDevices() {
+                api('GET', 'Devices').then(r => {
+                    trustedCount = r.Trusted.length;
+                    page.querySelector('#pendingDevices').innerHTML = r.Pending.length
+                        ? '<ul>' + r.Pending.map(p => '<li>' + deviceLine(p) + ', IP ' + escapeHtml(p.RemoteIp) +
+                            ', ' + fmtDate(p.CreatedUtc) +
+                            ' <button is="emby-button" type="button" class="raised" data-approve="' + escapeHtml(p.Code) + '">Approve</button></li>').join('') + '</ul>'
+                        : 'None.';
+                    page.querySelector('#trustedDevices').innerHTML = r.Trusted.length
+                        ? '<ul>' + r.Trusted.map(d => '<li>' + deviceLine(d) + ' · ' + escapeHtml(d.Source) + ', ' + fmtDate(d.AddedUtc) +
+                            ' <button is="emby-button" type="button" class="raised" data-user="' + escapeHtml(d.UserId) +
+                            '" data-device="' + escapeHtml(d.DeviceId) + '">Remove</button></li>').join('') + '</ul>'
+                        : 'None yet.';
+                });
+            }
+
+            function deviceAction(promise) {
+                const out = page.querySelector('#devicesResult');
+                Dashboard.showLoadingMsg();
+                return promise
+                    .then(r => { out.textContent = (r.Success ? '✅ ' : '⚠️ ') + r.Message; })
+                    .catch(() => { out.textContent = '⚠️ Operation failed: check the server log.'; })
+                    .finally(() => { Dashboard.hideLoadingMsg(); loadDevices(); });
+            }
+
+            page.querySelector('#pendingDevices').addEventListener('click', e => {
+                const b = e.target.closest('[data-approve]');
+                if (b) {
+                    deviceAction(api('POST', 'Devices/Approve/' + encodeURIComponent(b.dataset.approve)));
+                }
+            });
+
+            page.querySelector('#trustedDevices').addEventListener('click', e => {
+                const b = e.target.closest('[data-device]');
+                if (b && confirm('Remove this device? It will be signed out and, from outside, will need a new approval.')) {
+                    deviceAction(api('POST', 'Devices/Remove', { UserId: b.dataset.user, DeviceId: b.dataset.device }));
+                }
+            });
+
+            page.querySelector('#btnTrustExisting').addEventListener('click', () =>
+                deviceAction(api('POST', 'Devices/TrustExisting')));
+
+            page.querySelector('#btnNtfyTopic').addEventListener('click', () => {
+                const chars = 'abcdefghijkmnpqrstuvwxyz23456789';
+                const bytes = crypto.getRandomValues(new Uint8Array(20));
+                page.querySelector('#ntfyTopic').value = 'jellyfin-' + Array.from(bytes, b => chars[b % chars.length]).join('');
+            });
+
+            page.querySelector('#btnNtfyTest').addEventListener('click', () =>
+                runAction('Notifications/Test', 'Sending…', 'ntfyResult'));
+
+            page.querySelector('#btnRestrictAdmins').addEventListener('click', () => {
+                if (!confirm('Administrators will no longer be able to sign in from the Internet. Continue?')) {
+                    return;
+                }
+                const out = page.querySelector('#adminsResult');
+                api('POST', 'Security/RestrictAdmins')
+                    .then(r => { out.textContent = (r.Success ? '✅ ' : '⚠️ ') + r.Message; })
+                    .catch(() => { out.textContent = '⚠️ Operation failed: check the server log.'; })
+                    .finally(loadSecurity);
+            });
 
             page.querySelector('#btnDiagnose').addEventListener('click', function () {
                 const out = page.querySelector('#diagnosticsResult');
@@ -253,11 +389,17 @@
                     page.querySelector('#acmeEmail').value = config.AcmeEmail || '';
                     page.querySelector('#acmeAcceptTerms').checked = !!config.AcmeAcceptTerms;
                     page.querySelector('#acmeUseStaging').checked = !!config.AcmeUseStaging;
+                    page.querySelector('#ntfyServer').value = config.NtfyServer || '';
+                    page.querySelector('#ntfyTopic').value = config.NtfyTopic || '';
+                    page.querySelector('#ntfyToken').value = config.NtfyToken || '';
+                    page.querySelector('#notifyRemoteLogins').checked = !!config.NotifyRemoteLogins;
+                    page.querySelector('#requireDeviceApproval').checked = !!config.RequireDeviceApproval;
                     updateTokenHelp();
                     Dashboard.hideLoadingMsg();
                 });
                 loadSecurity();
                 loadStatus();
+                loadDevices();
             });
 
             page.querySelector('#RemoteAccessWizardForm').addEventListener('submit', function (e) {
@@ -266,10 +408,15 @@
                 const method = page.querySelector('#method').value;
                 const publicPort = parseInt(page.querySelector('#publicPort').value, 10) || 0;
 
+                const approval = page.querySelector('#requireDeviceApproval').checked;
+
                 saveForm()
+                  // First time device approval is on: trust the devices already in use, so nobody is locked out.
+                  .then(() => approval && trustedCount === 0 ? api('POST', 'Devices/TrustExisting') : null)
                   .then(() => api('POST', 'Apply', { Method: method, PublicPort: publicPort }, false))
                   .then(() => {
                       Dashboard.processPluginConfigurationUpdateResult();
+                      loadDevices();
                       setTimeout(loadStatus, 15000);
                   })
                   .catch(() => Dashboard.alert('Applying failed: check the server log.'))

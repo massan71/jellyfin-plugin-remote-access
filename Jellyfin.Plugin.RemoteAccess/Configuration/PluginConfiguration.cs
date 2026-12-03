@@ -88,4 +88,24 @@ public class PluginConfiguration : BasePluginConfiguration
 
     /// <summary>Suggested maximum bitrate for remote users (bit/s), 0 = leave unchanged.</summary>
     public int RemoteBitrateLimit { get; set; } = 8_000_000;
+
+    // --- Notifications (ntfy) and login protection ---
+
+    /// <summary>ntfy server, empty = https://ntfy.sh.</summary>
+    public string NtfyServer { get; set; } = string.Empty;
+
+    /// <summary>ntfy topic. On ntfy.sh anyone who knows it can read it: it must be hard to guess.</summary>
+    public string NtfyTopic { get; set; } = string.Empty;
+
+    /// <summary>Optional ntfy access token (protected topics or self-hosted servers).</summary>
+    public string NtfyToken { get; set; } = string.Empty;
+
+    /// <summary>Send a notification for every login from outside the home network.</summary>
+    public bool NotifyRemoteLogins { get; set; } = true;
+
+    /// <summary>
+    /// Block logins from outside the home network on devices that were never approved,
+    /// and send an approval link via ntfy.
+    /// </summary>
+    public bool RequireDeviceApproval { get; set; }
 }

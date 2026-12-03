@@ -3,11 +3,19 @@
     "guid": "44ab7aab-958d-479a-b235-4c27021c605d",
     "name": "Remote Access Wizard",
     "overview": "Reach Jellyfin from the Internet with minimal setup",
-    "description": "Network diagnostics (public IP, CGNAT, UPnP, Docker), automatic port forwarding on the router via UPnP / NAT-PMP, security checks, DDNS (DuckDNS, Cloudflare) and Let's Encrypt certificates via DNS-01.",
+    "description": "Network diagnostics (public IP, CGNAT, UPnP, Docker), automatic port forwarding on the router via UPnP / NAT-PMP, security checks, DDNS (DuckDNS, Cloudflare), Let's Encrypt certificates via DNS-01, ntfy login alerts and approval of new devices.",
     "owner": "massan71",
     "category": "General",
     "imageUrl": "https://raw.githubusercontent.com/massan71/jellyfin-plugin-remote-access/main/images/icon.png",
     "versions": [
+      {
+        "version": "0.3.0.0",
+        "changelog": "ntfy notifications for logins from outside the home network; optional approval of new devices through a link in the notification; security check and one-click fix for administrators reachable from the Internet.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/massan71/jellyfin-plugin-remote-access/releases/download/v0.3.0/remote-access-wizard_0.3.0.0.zip",
+        "checksum": "9f6c5fd4530147471e989b4379110d40",
+        "timestamp": "2026-12-03T21:00:00Z"
+      },
       {
         "version": "0.2.4.0",
         "changelog": "User interface, messages, logs and documentation translated to English.",
