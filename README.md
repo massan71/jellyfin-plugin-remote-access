@@ -5,7 +5,8 @@ Destinazione: **Jellyfin 10.11** (.NET 9).
 
 > Stato: **0.2.3**. Compila contro Jellyfin.Controller **10.11.0** (versione minima, tenuta fissa di
 > proposito: compilare contro una 10.11.x più recente impedisce il caricamento sui server più vecchi).
-> Si avvia su Jellyfin 10.11 (Linux); non ancora collaudato contro Let's Encrypt / DuckDNS / Cloudflare.
+> Collaudato su Jellyfin 10.11 (Linux): UPnP, DuckDNS e Let's Encrypt funzionano end-to-end. Cloudflare DNS non ancora provato.
+> Nota: molti router non permettono di raggiungere l'IP pubblico dalla rete di casa (NAT loopback): prova l'accesso esterno da rete mobile.
 
 ## Cosa fa
 
