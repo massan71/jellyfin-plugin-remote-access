@@ -2,7 +2,9 @@ using Jellyfin.Plugin.RemoteAccess.Certificates;
 using Jellyfin.Plugin.RemoteAccess.Configuration;
 using Jellyfin.Plugin.RemoteAccess.Network;
 using MediaBrowser.Common.Net;
+using MediaBrowser.Controller;
 using MediaBrowser.Controller.Configuration;
+using MediaBrowser.Controller.Session;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -18,19 +20,38 @@ public class RemoteAccessHostedService : BackgroundService
     private readonly DdnsUpdater _ddns;
     private readonly AcmeCertificateService _acme;
     private readonly IServerConfigurationManager _serverConfig;
+    private readonly ServerSettings _serverSettings;
+    private readonly ReachabilityChecker _reachability;
+    private readonly ISessionManager _sessionManager;
+    private readonly ISystemManager _systemManager;
     private readonly ILogger<RemoteAccessHostedService> _logger;
+
+    /// <summary>Automatic restarts happen only in this local time window (from 3:00 to 5:59).</summary>
+    private const int RestartFromHour = 3;
+    private const int RestartToHour = 6;
+
+    /// <summary>How often the external reachability test runs.</summary>
+    private static readonly TimeSpan ReachabilityInterval = TimeSpan.FromHours(6);
 
     public RemoteAccessHostedService(
         PortMappingService portMapping,
         DdnsUpdater ddns,
         AcmeCertificateService acme,
         IServerConfigurationManager serverConfig,
+        ServerSettings serverSettings,
+        ReachabilityChecker reachability,
+        ISessionManager sessionManager,
+        ISystemManager systemManager,
         ILogger<RemoteAccessHostedService> logger)
     {
         _portMapping = portMapping;
         _ddns = ddns;
         _acme = acme;
         _serverConfig = serverConfig;
+        _serverSettings = serverSettings;
+        _reachability = reachability;
+        _sessionManager = sessionManager;
+        _systemManager = systemManager;
         _logger = logger;
     }
 
@@ -38,6 +59,14 @@ public class RemoteAccessHostedService : BackgroundService
     {
         // Let the server finish starting before touching the network.
         await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken).ConfigureAwait(false);
+
+        // Jellyfin has just started, so it is already using the latest certificate.
+        var startupConfig = Plugin.Instance!.Configuration;
+        if (startupConfig.CertificateRestartPending)
+        {
+            startupConfig.CertificateRestartPending = false;
+            Plugin.Instance.SaveConfiguration();
+        }
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -72,6 +101,25 @@ public class RemoteAccessHostedService : BackgroundService
 
                 // The certificate only uses a TXT record, so it works with any method.
                 await _acme.EnsureCertificateAsync(force: false, stoppingToken).ConfigureAwait(false);
+
+                _serverSettings.KeepPublishedUrl(config);
+
+                if (config.Method == AccessMethod.PortMapping
+                    && config.EnableReachabilityMonitor
+                    && !string.IsNullOrWhiteSpace(config.DdnsHostname)
+                    && (config.LastReachabilityCheckUtc is not { } lastCheck || DateTime.UtcNow - lastCheck > ReachabilityInterval))
+                {
+                    await _reachability.RunAndRecordAsync(notifyOnChange: true, stoppingToken).ConfigureAwait(false);
+                }
+
+                if (RestartIsDue(config))
+                {
+                    _logger.LogInformation("Restarting Jellyfin to load the new HTTPS certificate");
+                    config.CertificateRestartPending = false;
+                    Plugin.Instance.SaveConfiguration();
+                    _systemManager.Restart();
+                    return;
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -80,6 +128,30 @@ public class RemoteAccessHostedService : BackgroundService
 
             await Task.Delay(interval, stoppingToken).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>A new certificate is waiting, it is night and nobody is watching.</summary>
+    private bool RestartIsDue(PluginConfiguration config)
+    {
+        if (!config.AutoRestartForCertificate || !config.CertificateRestartPending)
+        {
+            return false;
+        }
+
+        var hour = DateTime.Now.Hour;
+        if (hour < RestartFromHour || hour >= RestartToHour)
+        {
+            return false;
+        }
+
+        var watching = _sessionManager.Sessions.Count(s => s.NowPlayingItem is not null);
+        if (watching > 0)
+        {
+            _logger.LogInformation("Restart for the certificate postponed: {Count} playback(s) in progress", watching);
+            return false;
+        }
+
+        return true;
     }
 
     public override async Task StopAsync(CancellationToken cancellationToken)

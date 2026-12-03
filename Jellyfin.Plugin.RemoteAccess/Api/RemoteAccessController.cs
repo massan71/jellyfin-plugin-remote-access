@@ -15,7 +15,11 @@ using Microsoft.AspNetCore.Mvc;
 namespace Jellyfin.Plugin.RemoteAccess.Api;
 
 /// <summary>Request to apply the method chosen in the wizard.</summary>
-public sealed record ApplyRequest([Required] AccessMethod Method, int PublicPort);
+/// <param name="Force">Open the port even if the safety checks fail.</param>
+public sealed record ApplyRequest([Required] AccessMethod Method, int PublicPort, bool Force = false);
+
+/// <summary>Result of Apply: when <c>Applied</c> is false, <c>Issues</c> says why.</summary>
+public sealed record ApplyResponse(bool Applied, IReadOnlyList<string> Issues);
 
 /// <summary>Current status shown in the dashboard.</summary>
 public sealed record StatusResponse(
@@ -30,7 +34,14 @@ public sealed record StatusResponse(
     DateTime? CertificateExpiresUtc,
     string LastAcmeError,
     string? AcmeBlockedReason,
-    bool RestartPending);
+    bool RestartPending,
+    bool CertificateRestartPending,
+    bool AutoRestartForCertificate,
+    string PublicUrl,
+    int RemoteBitrateLimit,
+    DateTime? LastReachabilityCheckUtc,
+    bool? LastReachabilityOk,
+    string LastReachabilityDetail);
 
 /// <summary>Result of an action started manually from the dashboard.</summary>
 public sealed record ActionResponse(bool Success, string Message);
@@ -58,6 +69,8 @@ public class RemoteAccessController : ControllerBase
     private readonly LoginGuard _loginGuard;
     private readonly DeviceTrustStore _trustStore;
     private readonly NtfyNotifier _ntfy;
+    private readonly ServerSettings _serverSettings;
+    private readonly ReachabilityChecker _reachability;
 
     public RemoteAccessController(
         NetworkDiagnostics diagnostics,
@@ -69,7 +82,9 @@ public class RemoteAccessController : ControllerBase
         IServerApplicationHost appHost,
         LoginGuard loginGuard,
         DeviceTrustStore trustStore,
-        NtfyNotifier ntfy)
+        NtfyNotifier ntfy,
+        ServerSettings serverSettings,
+        ReachabilityChecker reachability)
     {
         _diagnostics = diagnostics;
         _securityAudit = securityAudit;
@@ -81,7 +96,18 @@ public class RemoteAccessController : ControllerBase
         _loginGuard = loginGuard;
         _trustStore = trustStore;
         _ntfy = ntfy;
+        _serverSettings = serverSettings;
+        _reachability = reachability;
     }
+
+    /// <summary>
+    /// Asks servers on the Internet (check-host.net) to open Jellyfin's public address,
+    /// and checks the certificate. Takes up to about 40 seconds.
+    /// </summary>
+    [HttpPost("Reachability/Test")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ReachabilityResult>> TestReachability(CancellationToken cancellationToken)
+        => await _reachability.RunAndRecordAsync(notifyOnChange: false, cancellationToken).ConfigureAwait(false);
 
     /// <summary>Updates the DNS record with the current public IP right away.</summary>
     [HttpPost("Ddns/Update")]
@@ -219,7 +245,14 @@ public class RemoteAccessController : ControllerBase
             config.CertificateExpiresUtc,
             config.LastAcmeError,
             AcmeCertificateService.MissingPrerequisite(config),
-            _appHost.HasPendingRestart);
+            _appHost.HasPendingRestart,
+            config.CertificateRestartPending,
+            config.AutoRestartForCertificate,
+            Network.PublicUrl.Build(config, network) ?? string.Empty,
+            _serverSettings.RemoteBitrateLimit,
+            config.LastReachabilityCheckUtc,
+            config.LastReachabilityOk,
+            config.LastReachabilityDetail);
     }
 
     /// <summary>
@@ -227,16 +260,37 @@ public class RemoteAccessController : ControllerBase
     /// The background service applies the port within a few seconds.
     /// </summary>
     [HttpPost("Apply")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult> Apply([FromBody] ApplyRequest request, CancellationToken cancellationToken)
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApplyResponse>> Apply([FromBody] ApplyRequest request, CancellationToken cancellationToken)
     {
         if (request.Method is AccessMethod.TailscaleFunnel or AccessMethod.VpsRelay)
         {
-            return Conflict("Method not implemented yet (Phase 2).");
+            return new ApplyResponse(false, ["Method not implemented yet (Phase 2)."]);
         }
 
         var plugin = Plugin.Instance!;
+        if (request.Method == AccessMethod.PortMapping && !request.Force)
+        {
+            var issues = new List<string>();
+            foreach (var name in _securityAudit.Run().UsersWithoutPassword)
+            {
+                issues.Add($"User \"{name}\" has no password: anyone on the Internet could sign in as them.");
+            }
+
+            if (!_serverConfig.GetNetworkConfiguration().EnableHttps)
+            {
+                issues.Add(plugin.Configuration.EnableAcme
+                    ? "HTTPS is not active yet: request the certificate (step 5) and restart Jellyfin first, "
+                        + "otherwise passwords travel unencrypted."
+                    : "HTTPS is off: passwords would travel unencrypted. Set up the certificate in step 5.");
+            }
+
+            if (issues.Count > 0)
+            {
+                return new ApplyResponse(false, issues);
+            }
+        }
+
         plugin.Configuration.Method = request.Method;
         plugin.Configuration.PublicPort = request.PublicPort;
         plugin.SaveConfiguration();
@@ -250,7 +304,10 @@ public class RemoteAccessController : ControllerBase
             await _portMapping.RemoveMappingAsync().ConfigureAwait(false);
         }
 
+        _serverSettings.ApplyRemoteBitrateLimit(plugin.Configuration.RemoteBitrateLimit);
+        _serverSettings.KeepPublishedUrl(plugin.Configuration);
+
         // TODO Phase 2: add the tunnel IP to KnownProxies.
-        return NoContent();
+        return new ApplyResponse(true, []);
     }
 }

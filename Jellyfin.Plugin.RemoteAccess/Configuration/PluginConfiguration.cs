@@ -84,6 +84,29 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Last ACME error, empty if everything is fine.</summary>
     public string LastAcmeError { get; set; } = string.Empty;
 
+    /// <summary>Restart Jellyfin by itself to load a new certificate (at night, when nobody is watching).</summary>
+    public bool AutoRestartForCertificate { get; set; } = true;
+
+    /// <summary>A new certificate was written and Jellyfin has not restarted since.</summary>
+    public bool CertificateRestartPending { get; set; }
+
+    // --- Published address and reachability ---
+
+    /// <summary>Address the plugin added to Jellyfin's "Published server URIs" (external=…), to replace or remove it later.</summary>
+    public string PublishedServerUri { get; set; } = string.Empty;
+
+    /// <summary>Check every 6 hours that the server answers from the Internet, and notify when it stops.</summary>
+    public bool EnableReachabilityMonitor { get; set; } = true;
+
+    /// <summary>Time of the last reachability test.</summary>
+    public DateTime? LastReachabilityCheckUtc { get; set; }
+
+    /// <summary>Result of the last reachability test (null = never run).</summary>
+    public bool? LastReachabilityOk { get; set; }
+
+    /// <summary>Summary of the last reachability test.</summary>
+    public string LastReachabilityDetail { get; set; } = string.Empty;
+
     // --- Security ---
 
     /// <summary>Suggested maximum bitrate for remote users (bit/s), 0 = leave unchanged.</summary>

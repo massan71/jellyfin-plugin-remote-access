@@ -10,7 +10,11 @@ namespace Jellyfin.Plugin.RemoteAccess.Services;
 /// <summary>Result of the security checks.</summary>
 /// <param name="Warnings">Issues to fix before exposing the server.</param>
 /// <param name="AdminsWithRemoteAccess">Administrators allowed to sign in from the Internet.</param>
-public sealed record SecurityReport(IReadOnlyList<string> Warnings, IReadOnlyList<string> AdminsWithRemoteAccess);
+/// <param name="UsersWithoutPassword">Users anyone could sign in as.</param>
+public sealed record SecurityReport(
+    IReadOnlyList<string> Warnings,
+    IReadOnlyList<string> AdminsWithRemoteAccess,
+    IReadOnlyList<string> UsersWithoutPassword);
 
 /// <summary>
 /// Minimum checks to pass before exposing the server to the Internet.
@@ -30,12 +34,14 @@ public class SecurityAudit
     {
         var warnings = new List<string>();
         var admins = new List<string>();
+        var noPassword = new List<string>();
 
         foreach (var user in ListUsers())
         {
             if (string.IsNullOrEmpty(user.Password))
             {
                 warnings.Add($"User \"{user.Username}\" has no password.");
+                noPassword.Add(user.Username);
             }
 
             if (user.LoginAttemptsBeforeLockout is null or <= 0)
@@ -51,8 +57,7 @@ public class SecurityAudit
             }
         }
 
-        // TODO: also check that HTTPS is enabled before opening the port.
-        return new SecurityReport(warnings, admins);
+        return new SecurityReport(warnings, admins, noPassword);
     }
 
     /// <summary>

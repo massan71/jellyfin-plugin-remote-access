@@ -49,7 +49,6 @@ public class LoginGuard
     private readonly INetworkManager _networkManager;
     private readonly IServerConfigurationManager _serverConfig;
     private readonly IServerApplicationHost _appHost;
-    private readonly PortMappingService _portMapping;
     private readonly ILogger<LoginGuard> _logger;
 
     public LoginGuard(
@@ -61,7 +60,6 @@ public class LoginGuard
         INetworkManager networkManager,
         IServerConfigurationManager serverConfig,
         IServerApplicationHost appHost,
-        PortMappingService portMapping,
         ILogger<LoginGuard> logger)
     {
         _store = store;
@@ -72,7 +70,6 @@ public class LoginGuard
         _networkManager = networkManager;
         _serverConfig = serverConfig;
         _appHost = appHost;
-        _portMapping = portMapping;
         _logger = logger;
     }
 
@@ -305,7 +302,7 @@ public class LoginGuard
 
         var path = "/RemoteAccessWizard/Approve?code=" + p.Code;
         var actions = new List<NtfyAction>();
-        if (PublicBaseUrl() is { } publicUrl)
+        if (PublicUrl.Build(Plugin.Instance!.Configuration, _serverConfig.GetNetworkConfiguration()) is { } publicUrl)
         {
             actions.Add(new NtfyAction("Review (Internet)", publicUrl + path));
         }
@@ -328,22 +325,5 @@ public class LoginGuard
             ["warning", "lock"],
             actions,
             CancellationToken.None).ConfigureAwait(false);
-    }
-
-    /// <summary>Address of the server from the Internet, based on the DDNS hostname.</summary>
-    private string? PublicBaseUrl()
-    {
-        var config = Plugin.Instance!.Configuration;
-        if (string.IsNullOrWhiteSpace(config.DdnsHostname))
-        {
-            return null;
-        }
-
-        var network = _serverConfig.GetNetworkConfiguration();
-        var https = network.EnableHttps;
-        var port = _portMapping.ActivePublicPort
-            ?? (config.PublicPort > 0 ? config.PublicPort : (https ? network.InternalHttpsPort : network.InternalHttpPort));
-        var baseUrl = (network.BaseUrl ?? string.Empty).TrimEnd('/');
-        return $"{(https ? "https" : "http")}://{config.DdnsHostname.Trim()}:{port}{baseUrl}";
     }
 }

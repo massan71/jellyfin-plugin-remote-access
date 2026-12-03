@@ -24,6 +24,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<DnsProviderFactory>();
         serviceCollection.AddSingleton<DdnsUpdater>();
         serviceCollection.AddSingleton<AcmeCertificateService>();
+        serviceCollection.AddSingleton<ServerSettings>();
+        serviceCollection.AddSingleton<ReachabilityChecker>();
         serviceCollection.AddSingleton<NtfyNotifier>();
         serviceCollection.AddSingleton<DeviceTrustStore>();
         serviceCollection.AddSingleton<LoginGuard>();

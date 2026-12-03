@@ -54,8 +54,26 @@
                     </div>
                     <div class="inputContainer">
                         <input is="emby-input" type="number" id="remoteBitrate" min="0" label="Maximum remote bitrate (bit/s)">
-                        <div class="fieldDescription">With limited home upload speeds, staying below 8–10 Mbit/s is recommended.</div>
+                        <div class="fieldDescription">
+                            Applied to Jellyfin ("Internet streaming bitrate limit") when you press Apply; 0 leaves Jellyfin's value unchanged.
+                            With limited home upload speeds, staying below 8–10 Mbit/s is recommended.
+                        </div>
                     </div>
+                    <div class="checkboxContainer">
+                        <label>
+                            <input is="emby-checkbox" type="checkbox" id="enableReachabilityMonitor">
+                            <span>Check every 6 hours that the server answers from the Internet, and notify via ntfy when it stops</span>
+                        </label>
+                        <div class="fieldDescription">
+                            The test is made by <a href="https://check-host.net" target="_blank" rel="noopener">check-host.net</a>
+                            servers in other countries (most routers cannot reach their own public address from inside),
+                            which receive your public hostname.
+                        </div>
+                    </div>
+                    <button is="emby-button" type="button" id="btnReachability" class="raised block">
+                        <span>Test from the Internet now</span>
+                    </button>
+                    <div id="reachabilityResult" class="fieldDescription" style="margin-top:1em;"></div>
                 </div>
 
                 <div class="verticalSection">
@@ -104,6 +122,12 @@
                         <label>
                             <input is="emby-checkbox" type="checkbox" id="acmeUseStaging">
                             <span>Staging environment (untrusted certificate, for testing without rate limits)</span>
+                        </label>
+                    </div>
+                    <div class="checkboxContainer">
+                        <label>
+                            <input is="emby-checkbox" type="checkbox" id="autoRestartForCertificate">
+                            <span>Restart Jellyfin automatically to load a new certificate (between 3 and 6 AM, only when nobody is watching)</span>
                         </label>
                     </div>
                     <button is="emby-button" type="button" id="btnCertNow" class="raised block">
@@ -217,6 +241,8 @@
                     config.AcmeEmail = page.querySelector('#acmeEmail').value.trim();
                     config.AcmeAcceptTerms = page.querySelector('#acmeAcceptTerms').checked;
                     config.AcmeUseStaging = page.querySelector('#acmeUseStaging').checked;
+                    config.AutoRestartForCertificate = page.querySelector('#autoRestartForCertificate').checked;
+                    config.EnableReachabilityMonitor = page.querySelector('#enableReachabilityMonitor').checked;
                     config.NtfyServer = page.querySelector('#ntfyServer').value.trim();
                     config.NtfyTopic = page.querySelector('#ntfyTopic').value.trim();
                     config.NtfyToken = page.querySelector('#ntfyToken').value.trim();
@@ -256,6 +282,10 @@
                         'Mapped port: ' + escapeHtml(s.MappedPublicPort ?? '—') + '<br>' +
                         'Jellyfin remote access: ' + (s.RemoteAccessEnabled ? 'enabled' : 'disabled') + '<br>' +
                         'HTTPS: ' + (s.HttpsEnabled ? 'enabled' : '<b>disabled</b> (not recommended on the Internet)') + '<br>' +
+                        'Public address: ' + escapeHtml(s.PublicUrl || '—') + '<br>' +
+                        'Remote bitrate limit: ' + (s.RemoteBitrateLimit ? (s.RemoteBitrateLimit / 1e6).toFixed(1) + ' Mbit/s' : 'none') + '<br>' +
+                        'Reachable from the Internet: ' + (s.LastReachabilityOk == null ? 'not tested yet'
+                            : (s.LastReachabilityOk ? '✅ ' : '❌ ') + escapeHtml(s.LastReachabilityDetail) + ' (' + fmtDate(s.LastReachabilityCheckUtc) + ')') + '<br>' +
                         'Hostname: ' + escapeHtml(s.Hostname || '—') +
                         (s.LastPublishedIp ? ' → ' + escapeHtml(s.LastPublishedIp) + ' (' + fmtDate(s.LastDdnsUpdateUtc) + ')' : '') + '<br>' +
                         'Certificate: ' + (s.CertificateExpiresUtc ? 'valid until ' + fmtDate(s.CertificateExpiresUtc) : (escapeHtml(s.AcmeBlockedReason) || 'not issued yet'));
@@ -265,7 +295,9 @@
                     if (s.LastAcmeError) {
                         html += '<br>⚠️ Let\'s Encrypt: ' + escapeHtml(s.LastAcmeError);
                     }
-                    if (s.RestartPending) {
+                    if (s.CertificateRestartPending && s.AutoRestartForCertificate) {
+                        html += '<br>🔄 New certificate ready: Jellyfin will restart by itself between 3 and 6 AM, when nobody is watching.';
+                    } else if (s.RestartPending) {
                         html += '<br><b>🔄 Restart Jellyfin to apply the new certificate.</b>';
                     }
                     page.querySelector('#statusResult').innerHTML = html;
@@ -335,6 +367,17 @@
                 page.querySelector('#ntfyTopic').value = 'jellyfin-' + Array.from(bytes, b => chars[b % chars.length]).join('');
             });
 
+            page.querySelector('#btnReachability').addEventListener('click', () => {
+                const out = page.querySelector('#reachabilityResult');
+                out.textContent = 'Testing from servers on the Internet (up to 40 seconds)…';
+                Dashboard.showLoadingMsg();
+                saveForm()
+                    .then(() => api('POST', 'Reachability/Test'))
+                    .then(r => { out.innerHTML = (r.Reachable ? '✅ ' : '❌ ') + escapeHtml(r.Summary) + list(r.Details); })
+                    .catch(() => { out.textContent = '⚠️ Test failed: check the server log.'; })
+                    .finally(() => { Dashboard.hideLoadingMsg(); loadStatus(); });
+            });
+
             page.querySelector('#btnNtfyTest').addEventListener('click', () =>
                 runAction('Notifications/Test', 'Sending…', 'ntfyResult'));
 
@@ -389,6 +432,8 @@
                     page.querySelector('#acmeEmail').value = config.AcmeEmail || '';
                     page.querySelector('#acmeAcceptTerms').checked = !!config.AcmeAcceptTerms;
                     page.querySelector('#acmeUseStaging').checked = !!config.AcmeUseStaging;
+                    page.querySelector('#autoRestartForCertificate').checked = !!config.AutoRestartForCertificate;
+                    page.querySelector('#enableReachabilityMonitor').checked = !!config.EnableReachabilityMonitor;
                     page.querySelector('#ntfyServer').value = config.NtfyServer || '';
                     page.querySelector('#ntfyTopic').value = config.NtfyTopic || '';
                     page.querySelector('#ntfyToken').value = config.NtfyToken || '';
@@ -410,11 +455,29 @@
 
                 const approval = page.querySelector('#requireDeviceApproval').checked;
 
+                // If the safety checks fail, ask before opening the port anyway.
+                function apply(force) {
+                    return api('POST', 'Apply', { Method: method, PublicPort: publicPort, Force: force }).then(r => {
+                        if (r.Applied) {
+                            return true;
+                        }
+                        const msg = 'Opening the port to the Internet is not safe yet:\n\n- ' + r.Issues.join('\n- ');
+                        if (!force && method === 'PortMapping') {
+                            return confirm(msg + '\n\nOpen the port anyway?') ? apply(true) : false;
+                        }
+                        Dashboard.alert(msg.replace(/\n/g, ' '));
+                        return false;
+                    });
+                }
+
                 saveForm()
                   // First time device approval is on: trust the devices already in use, so nobody is locked out.
                   .then(() => approval && trustedCount === 0 ? api('POST', 'Devices/TrustExisting') : null)
-                  .then(() => api('POST', 'Apply', { Method: method, PublicPort: publicPort }, false))
-                  .then(() => {
+                  .then(() => apply(false))
+                  .then(applied => {
+                      if (!applied) {
+                          return;
+                      }
                       Dashboard.processPluginConfigurationUpdateResult();
                       loadDevices();
                       setTimeout(loadStatus, 15000);

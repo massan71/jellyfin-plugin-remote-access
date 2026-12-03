@@ -5,6 +5,7 @@ using Certes.Acme;
 using Certes.Acme.Resource;
 using Jellyfin.Plugin.RemoteAccess.Configuration;
 using Jellyfin.Plugin.RemoteAccess.Dns;
+using Jellyfin.Plugin.RemoteAccess.Notifications;
 using MediaBrowser.Common.Net;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Configuration;
@@ -30,6 +31,7 @@ public class AcmeCertificateService
     private readonly DnsProviderFactory _providers;
     private readonly IServerConfigurationManager _serverConfig;
     private readonly IServerApplicationHost _appHost;
+    private readonly NtfyNotifier _ntfy;
     private readonly ILogger<AcmeCertificateService> _logger;
     private readonly SemaphoreSlim _lock = new(1, 1);
 
@@ -37,11 +39,13 @@ public class AcmeCertificateService
         DnsProviderFactory providers,
         IServerConfigurationManager serverConfig,
         IServerApplicationHost appHost,
+        NtfyNotifier ntfy,
         ILogger<AcmeCertificateService> logger)
     {
         _providers = providers;
         _serverConfig = serverConfig;
         _appHost = appHost;
+        _ntfy = ntfy;
         _logger = logger;
     }
 
@@ -123,7 +127,19 @@ public class AcmeCertificateService
             plugin.SaveConfiguration();
 
             ApplyToJellyfin(password);
+            config.CertificateRestartPending = true;
+            plugin.SaveConfiguration();
             _logger.LogInformation("Certificate for {Host} issued, expires on {Expires:u}", config.DdnsHostname, expires);
+            await _ntfy.SendAsync(
+                "Jellyfin: new HTTPS certificate",
+                $"Certificate for {config.DdnsHostname} valid until {expires:yyyy-MM-dd}. "
+                    + (config.AutoRestartForCertificate
+                        ? "Jellyfin will restart by itself between 3 and 6 AM, when nobody is watching."
+                        : "Restart Jellyfin to start using it."),
+                3,
+                ["lock"],
+                [],
+                CancellationToken.None).ConfigureAwait(false);
             return true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -133,6 +149,14 @@ public class AcmeCertificateService
                 ? detail
                 : ex.Message;
             plugin.SaveConfiguration();
+            await _ntfy.SendAsync(
+                "Jellyfin: certificate renewal failed",
+                $"{config.LastAcmeError}\nNext automatic attempt in {RetryAfterFailure.TotalHours:0} hours."
+                    + (config.CertificateExpiresUtc is { } exp ? $" The current certificate expires on {exp:yyyy-MM-dd}." : string.Empty),
+                4,
+                ["warning"],
+                [],
+                CancellationToken.None).ConfigureAwait(false);
             return false;
         }
         finally

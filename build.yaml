@@ -1,7 +1,7 @@
 # Manifest for jprm (Jellyfin Plugin Repository Manager)
 name: "Remote Access Wizard"
 guid: "44ab7aab-958d-479a-b235-4c27021c605d"
-version: "0.3.0.0"
+version: "0.4.0.0"
 targetAbi: "10.11.0.0"
 framework: "net9.0"
 overview: "Reach Jellyfin from the Internet with minimal setup"
@@ -17,6 +17,7 @@ artifacts:
   - "Certes.dll"
   - "BouncyCastle.Cryptography.dll"
 changelog: >
+  0.4.0: public address published to remote clients; remote bitrate limit applied; reachability test from the Internet (on demand and every 6 hours, with ntfy alerts); automatic night-time restart after certificate renewal; the port is not opened while HTTPS is off or some users have no password (unless confirmed).
   0.3.0: ntfy notifications for logins from outside the home network; approval of new devices through a link in the notification; check and one-click fix for administrators reachable from the Internet.
   0.2.4: user interface, messages, logs and documentation translated to English.
   0.2.3: ports no longer in use are closed on the router (changed port, mappings left over from previous configurations).

@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/massan71/jellyfin-plugin-remote-access/main/images/icon.png",
     "versions": [
       {
+        "version": "0.4.0.0",
+        "changelog": "Public address published to remote clients; remote bitrate limit applied; reachability test from the Internet (on demand and every 6 hours, with ntfy alerts); automatic night-time restart after certificate renewal; the port is not opened while HTTPS is off or some users have no password, unless confirmed.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/massan71/jellyfin-plugin-remote-access/releases/download/v0.4.0/remote-access-wizard_0.4.0.0.zip",
+        "checksum": "4c6b4c138fc744398969934f3ed1c8ac",
+        "timestamp": "2026-12-03T23:00:00Z"
+      },
+      {
         "version": "0.3.0.0",
         "changelog": "ntfy notifications for logins from outside the home network; optional approval of new devices through a link in the notification; security check and one-click fix for administrators reachable from the Internet.",
         "targetAbi": "10.11.0.0",

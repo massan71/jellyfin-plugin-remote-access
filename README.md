@@ -5,7 +5,7 @@
 Makes Jellyfin reachable from the Internet with minimal setup.
 Target: **Jellyfin 10.11** (.NET 9).
 
-> Status: **0.3.0**. Built against Jellyfin.Controller **10.11.0** (the minimum version, pinned on
+> Status: **0.4.0**. Built against Jellyfin.Controller **10.11.0** (the minimum version, pinned on
 > purpose: building against a newer 10.11.x prevents the plugin from loading on older servers).
 > Tested on Jellyfin 10.11 (Linux): UPnP, DuckDNS and Let's Encrypt work end-to-end. Cloudflare DNS not tested yet.
 > Note: many routers do not let you reach the public IP from inside the home network (no NAT loopback):
@@ -22,8 +22,11 @@ Target: **Jellyfin 10.11** (.NET 9).
 | Security checks: users without a password, no lockout after failed logins, administrators reachable from the Internet (with a one-click fix) | `Services/SecurityAudit.cs` |
 | ntfy push notifications for every login from outside the home network | `Notifications/NtfyNotifier.cs`, `Logins/LoginGuard.cs` |
 | Approval of new devices: an unknown device signing in from outside is signed out until you approve it from the notification | `Logins/`, `Api/DeviceApprovalPageController.cs` |
-| Background service that maintains the port, DNS and certificate | `Services/RemoteAccessHostedService.cs` |
-| Admin API `/RemoteAccessWizard/{Diagnostics,Security,Status,Apply,Ddns/Update,Certificate/Issue,Devices,Notifications/Test}`; public approval page `/RemoteAccessWizard/Approve` | `Api/RemoteAccessController.cs` |
+| Public address published to remote clients (`external=` entry in "Published server URIs") and remote bitrate limit applied to Jellyfin | `Services/ServerSettings.cs` |
+| Reachability test from the Internet through check-host.net nodes, plus a local certificate check; runs on demand and every 6 hours, with an ntfy alert when the server stops answering | `Network/ReachabilityChecker.cs` |
+| The port is not opened while HTTPS is off or some users have no password (unless you confirm) | `Api/RemoteAccessController.cs` |
+| Background service that maintains the port, DNS, certificate and published address, and restarts Jellyfin at night after a certificate renewal | `Services/RemoteAccessHostedService.cs` |
+| Admin API `/RemoteAccessWizard/{Diagnostics,Security,Status,Apply,Ddns/Update,Certificate/Issue,Devices,Notifications/Test,Reachability/Test}`; public approval page `/RemoteAccessWizard/Approve` | `Api/RemoteAccessController.cs` |
 | 6-step wizard page in the dashboard | `Configuration/configPage.html` |
 
 ### How the certificate works
@@ -33,8 +36,10 @@ Target: **Jellyfin 10.11** (.NET 9).
    for it to be visible to a public resolver (1.1.1.1 DNS-over-HTTPS).
 3. Let's Encrypt validates the record; the plugin generates the key, obtains the certificate and creates a
    PKCS#12 file (`certificate.pfx`, mode 600) with a random password.
-4. It sets `CertificatePath`, `CertificatePassword` and `EnableHttps` in Jellyfin and flags that a
-   **restart** is needed: Kestrel only loads the certificate at startup.
+4. It sets `CertificatePath`, `CertificatePassword` and `EnableHttps` in Jellyfin. Kestrel only loads
+   the certificate at startup, so a **restart** is needed: by default the plugin restarts Jellyfin by
+   itself between 3 and 6 AM (server local time), only when nobody is watching. With ntfy configured
+   you are notified of every renewal and of failures.
 5. After a failure it does not retry automatically for 6 hours, to stay within Let's Encrypt rate limits.
    For testing there is a "Staging environment" option.
 
@@ -71,11 +76,11 @@ wizard, or use your own ntfy server with an access token.
 **Phase 1 — network with a public IP**
 - [x] DDNS (DuckDNS, Cloudflare DNS)
 - [x] Let's Encrypt certificate via DNS-01 with automatic renewal
-- [ ] Set the published public URL and apply the bitrate limit for remote users
-- [ ] External reachability test
+- [x] Set the published public URL and apply the bitrate limit for remote users
+- [x] External reachability test
 - [x] Login notifications and new device approval (ntfy)
-- [ ] Refuse to open the port if HTTPS is off or some users have no password
-- [ ] Optional automatic restart after renewal (today a manual restart is needed every ~60 days)
+- [x] Refuse to open the port if HTTPS is off or some users have no password
+- [x] Optional automatic restart after renewal
 
 **Phase 2 — behind CGNAT**
 - [ ] Tailscale Funnel (`tailscale` child process, ports 443/8443/10000, limited bandwidth)
@@ -113,7 +118,7 @@ If `raw.githubusercontent.com` is blocked on your network, the same manifest is 
 
 ## Manual installation
 
-1. Copy the files from the release zip into `<Jellyfin data folder>/plugins/RemoteAccessWizard_0.3.0.0/`:
+1. Copy the files from the release zip into `<Jellyfin data folder>/plugins/RemoteAccessWizard_0.4.0.0/`:
    `Jellyfin.Plugin.RemoteAccess.dll`, `Mono.Nat.dll`, `Certes.dll`, `BouncyCastle.Cryptography.dll`.
    On Linux, make sure the folder is owned by the `jellyfin` user.
 2. Restart Jellyfin.
