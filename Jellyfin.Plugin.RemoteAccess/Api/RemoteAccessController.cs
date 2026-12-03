@@ -1,10 +1,10 @@
 using System.ComponentModel.DataAnnotations;
 using Jellyfin.Plugin.RemoteAccess.Certificates;
 using Jellyfin.Plugin.RemoteAccess.Configuration;
-using MediaBrowser.Controller;
 using Jellyfin.Plugin.RemoteAccess.Network;
 using Jellyfin.Plugin.RemoteAccess.Services;
 using MediaBrowser.Common.Net;
+using MediaBrowser.Controller;
 using MediaBrowser.Controller.Configuration;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -12,10 +12,10 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Jellyfin.Plugin.RemoteAccess.Api;
 
-/// <summary>Richiesta di applicazione del metodo scelto nel wizard.</summary>
+/// <summary>Request to apply the method chosen in the wizard.</summary>
 public sealed record ApplyRequest([Required] AccessMethod Method, int PublicPort);
 
-/// <summary>Stato corrente mostrato nella dashboard.</summary>
+/// <summary>Current status shown in the dashboard.</summary>
 public sealed record StatusResponse(
     AccessMethod Method,
     int? MappedPublicPort,
@@ -30,10 +30,10 @@ public sealed record StatusResponse(
     string? AcmeBlockedReason,
     bool RestartPending);
 
-/// <summary>Esito di un'operazione avviata a mano dalla dashboard.</summary>
+/// <summary>Result of an action started manually from the dashboard.</summary>
 public sealed record ActionResponse(bool Success, string Message);
 
-/// <summary>API usate dalla pagina del wizard. Solo amministratori.</summary>
+/// <summary>API used by the wizard page. Administrators only.</summary>
 [ApiController]
 [Route("RemoteAccessWizard")]
 [Authorize(Policy = "RequiresElevation")]
@@ -66,7 +66,7 @@ public class RemoteAccessController : ControllerBase
         _appHost = appHost;
     }
 
-    /// <summary>Aggiorna subito il record DNS con l'IP pubblico attuale.</summary>
+    /// <summary>Updates the DNS record with the current public IP right away.</summary>
     [HttpPost("Ddns/Update")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<ActionResult<ActionResponse>> UpdateDdns(CancellationToken cancellationToken)
@@ -75,12 +75,12 @@ public class RemoteAccessController : ControllerBase
         var config = Plugin.Instance!.Configuration;
         return new ActionResponse(
             ok,
-            ok ? $"{config.DdnsHostname} → {config.LastPublishedIp}" : NonEmpty(config.LastDdnsError, "DDNS non configurato."));
+            ok ? $"{config.DdnsHostname} → {config.LastPublishedIp}" : NonEmpty(config.LastDdnsError, "DDNS is not configured."));
     }
 
     /// <summary>
-    /// Richiede subito un certificato Let's Encrypt. Può durare qualche minuto
-    /// (attesa della propagazione DNS).
+    /// Requests a Let's Encrypt certificate right away. It can take a few minutes
+    /// (waiting for DNS propagation).
     /// </summary>
     [HttpPost("Certificate/Issue")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -96,24 +96,24 @@ public class RemoteAccessController : ControllerBase
         return new ActionResponse(
             issued,
             issued
-                ? $"Certificato ottenuto, valido fino al {config.CertificateExpiresUtc:d}. Riavvia Jellyfin per attivare HTTPS."
-                : NonEmpty(config.LastAcmeError, "Emissione già in corso, riprova tra qualche minuto."));
+                ? $"Certificate issued, valid until {config.CertificateExpiresUtc:d}. Restart Jellyfin to enable HTTPS."
+                : NonEmpty(config.LastAcmeError, "Issuance already in progress, try again in a few minutes."));
     }
 
     private static string NonEmpty(string value, string fallback) => string.IsNullOrEmpty(value) ? fallback : value;
 
-    /// <summary>Analizza la rete e suggerisce il metodo di accesso.</summary>
+    /// <summary>Analyzes the network and suggests an access method.</summary>
     [HttpGet("Diagnostics")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<ActionResult<DiagnosticsResult>> GetDiagnostics(CancellationToken cancellationToken)
         => await _diagnostics.RunAsync(cancellationToken).ConfigureAwait(false);
 
-    /// <summary>Avvisi di sicurezza da risolvere prima di esporre il server.</summary>
+    /// <summary>Security warnings to fix before exposing the server.</summary>
     [HttpGet("Security")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public ActionResult<IReadOnlyList<string>> GetSecurity() => Ok(_securityAudit.Run());
 
-    /// <summary>Stato attuale dell'accesso remoto.</summary>
+    /// <summary>Current remote access status.</summary>
     [HttpGet("Status")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public ActionResult<StatusResponse> GetStatus()
@@ -136,8 +136,8 @@ public class RemoteAccessController : ControllerBase
     }
 
     /// <summary>
-    /// Salva il metodo scelto e adegua la configurazione di rete di Jellyfin.
-    /// Il servizio in background applica la porta entro pochi secondi.
+    /// Saves the chosen method and updates Jellyfin's network configuration.
+    /// The background service applies the port within a few seconds.
     /// </summary>
     [HttpPost("Apply")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -146,7 +146,7 @@ public class RemoteAccessController : ControllerBase
     {
         if (request.Method is AccessMethod.TailscaleFunnel or AccessMethod.VpsRelay)
         {
-            return Conflict("Metodo non ancora implementato (Fase 2).");
+            return Conflict("Method not implemented yet (Phase 2).");
         }
 
         var plugin = Plugin.Instance!;
@@ -163,7 +163,7 @@ public class RemoteAccessController : ControllerBase
             await _portMapping.RemoveMappingAsync().ConfigureAwait(false);
         }
 
-        // TODO Fase 2: aggiungere l'IP del tunnel ai KnownProxies.
+        // TODO Phase 2: add the tunnel IP to KnownProxies.
         return NoContent();
     }
 }

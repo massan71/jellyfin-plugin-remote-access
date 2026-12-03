@@ -5,7 +5,7 @@ using MediaBrowser.Controller.Library;
 namespace Jellyfin.Plugin.RemoteAccess.Services;
 
 /// <summary>
-/// Controlli minimi da superare prima di esporre il server su Internet.
+/// Minimum checks to pass before exposing the server to the Internet.
 /// </summary>
 public class SecurityAudit
 {
@@ -16,7 +16,7 @@ public class SecurityAudit
         _userManager = userManager;
     }
 
-    /// <summary>Restituisce gli avvisi; lista vuota = nessun problema bloccante.</summary>
+    /// <summary>Returns the warnings; an empty list means no blocking issues.</summary>
     public IReadOnlyList<string> Run()
     {
         var warnings = new List<string>();
@@ -25,23 +25,23 @@ public class SecurityAudit
         {
             if (string.IsNullOrEmpty(user.Password))
             {
-                warnings.Add($"L'utente \"{user.Username}\" non ha una password.");
+                warnings.Add($"User \"{user.Username}\" has no password.");
             }
 
             if (user.LoginAttemptsBeforeLockout is null or <= 0)
             {
-                warnings.Add($"L'utente \"{user.Username}\" non ha il blocco dopo tentativi di login falliti.");
+                warnings.Add($"User \"{user.Username}\" is not locked out after failed login attempts.");
             }
         }
 
-        // TODO: verificare anche che HTTPS sia attivo prima di aprire la porta.
+        // TODO: also check that HTTPS is enabled before opening the port.
         return warnings;
     }
 
     /// <summary>
-    /// Elenco utenti compatibile con tutte le 10.11.x: le prime versioni espongono la
-    /// proprietà <c>Users</c>, le successive il metodo <c>GetUsers()</c>. Chiamarne uno
-    /// direttamente romperebbe il plugin sui server che hanno l'altro.
+    /// User list compatible with every 10.11.x: early versions expose the <c>Users</c>
+    /// property, later ones the <c>GetUsers()</c> method. Calling either one directly
+    /// would break the plugin on servers that only have the other.
     /// </summary>
     private IEnumerable<User> ListUsers()
     {

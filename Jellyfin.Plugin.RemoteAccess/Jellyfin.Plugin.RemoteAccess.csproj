@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- Jellyfin 10.11 gira su .NET 9 -->
+    <!-- Jellyfin 10.11 runs on .NET 9 -->
     <TargetFramework>net9.0</TargetFramework>
     <RootNamespace>Jellyfin.Plugin.RemoteAccess</RootNamespace>
-    <AssemblyVersion>0.2.3.0</AssemblyVersion>
-    <FileVersion>0.2.3.0</FileVersion>
+    <AssemblyVersion>0.2.4.0</AssemblyVersion>
+    <FileVersion>0.2.4.0</FileVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
@@ -13,7 +13,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Le librerie di Jellyfin sono già presenti nel server: non vanno copiate nell'output -->
+    <!-- Jellyfin libraries ship with the server: do not copy them to the output. Pinned to 10.11.0 so the plugin loads on every 10.11.x -->
     <PackageReference Include="Certes" Version="4.1.0" />
     <PackageReference Include="Jellyfin.Controller" Version="10.11.0">
       <ExcludeAssets>runtime</ExcludeAssets>
@@ -22,7 +22,7 @@
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
 
-    <!-- UPnP / NAT-PMP: questa DLL va distribuita insieme al plugin -->
+    <!-- UPnP / NAT-PMP: this DLL must be shipped with the plugin -->
     <PackageReference Include="Mono.Nat" Version="3.0.4" />
   </ItemGroup>
 

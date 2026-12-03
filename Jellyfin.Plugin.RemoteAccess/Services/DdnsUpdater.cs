@@ -4,10 +4,10 @@ using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.RemoteAccess.Services;
 
-/// <summary>Tiene il nome host DDNS allineato all'IP pubblico.</summary>
+/// <summary>Keeps the DDNS hostname in sync with the public IP.</summary>
 public class DdnsUpdater
 {
-    /// <summary>Anche se l'IP non cambia, ripubblica ogni giorno (DuckDNS e simili lo gradiscono).</summary>
+    /// <summary>Republish once a day even if the IP has not changed (DuckDNS and similar services like it).</summary>
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromHours(24);
 
     private readonly DnsProviderFactory _providers;
@@ -22,8 +22,8 @@ public class DdnsUpdater
     }
 
     /// <summary>
-    /// Aggiorna il record se l'IP è cambiato (o se <paramref name="force"/>).
-    /// Restituisce true se il record è allineato.
+    /// Updates the record if the IP changed (or if <paramref name="force"/>).
+    /// Returns true if the record is in sync.
     /// </summary>
     public async Task<bool> UpdateAsync(bool force, CancellationToken cancellationToken)
     {
@@ -38,7 +38,7 @@ public class DdnsUpdater
         var ip = await _diagnostics.GetPublicIpAsync(cancellationToken).ConfigureAwait(false);
         if (ip is null)
         {
-            config.LastDdnsError = "IP pubblico non disponibile.";
+            config.LastDdnsError = "Public IP not available.";
             plugin.SaveConfiguration();
             return false;
         }
@@ -62,8 +62,8 @@ public class DdnsUpdater
         }
         catch (Exception ex) when (ex is DnsProviderException or HttpRequestException or TaskCanceledException)
         {
-            _logger.LogWarning(ex, "Aggiornamento DDNS fallito con {Provider}", provider.Name);
-            config.LastDdnsError = ex is DnsProviderException ? ex.Message : "Provider DNS non raggiungibile.";
+            _logger.LogWarning(ex, "DDNS update with {Provider} failed", provider.Name);
+            config.LastDdnsError = ex is DnsProviderException ? ex.Message : "DNS provider unreachable.";
             return false;
         }
         finally

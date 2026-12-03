@@ -6,10 +6,10 @@ using System.Text.Json.Nodes;
 namespace Jellyfin.Plugin.RemoteAccess.Dns;
 
 /// <summary>
-/// Cloudflare DNS (solo DNS, non il proxy né il Tunnel).
-/// Serve un API token con permesso "Zone → DNS → Edit" sulla zona.
-/// Il record A viene sempre impostato con <c>proxied: false</c>: far passare lo streaming
-/// dal proxy Cloudflare viola i loro termini sui piani Free/Pro/Business.
+/// Cloudflare DNS (DNS only, not the proxy or Tunnel).
+/// Needs an API token with the "Zone → DNS → Edit" permission on the zone.
+/// The A record is always set with <c>proxied: false</c>: streaming through the Cloudflare
+/// proxy violates their terms on the Free/Pro/Business plans.
 /// </summary>
 public class CloudflareDnsProvider : IDnsProvider
 {
@@ -71,7 +71,7 @@ public class CloudflareDnsProvider : IDnsProvider
 
     private static string Normalize(string hostname) => hostname.Trim().TrimEnd('.').ToLowerInvariant();
 
-    /// <summary>Trova la zona risalendo il nome: jf.casa.esempio.it → casa.esempio.it → esempio.it.</summary>
+    /// <summary>Finds the zone by walking up the name: jf.home.example.com → home.example.com → example.com.</summary>
     private async Task<string> GetZoneIdAsync(string hostname, CancellationToken cancellationToken)
     {
         if (_zoneId is not null)
@@ -91,7 +91,7 @@ public class CloudflareDnsProvider : IDnsProvider
             }
         }
 
-        throw new DnsProviderException($"Nessuna zona Cloudflare trovata per {hostname}: il token ha accesso al dominio?");
+        throw new DnsProviderException($"No Cloudflare zone found for {hostname}: does the token have access to the domain?");
     }
 
     private async Task<JsonNode?> SendAsync(HttpMethod method, string path, object? body, CancellationToken cancellationToken)
@@ -111,7 +111,7 @@ public class CloudflareDnsProvider : IDnsProvider
         {
             var message = json?["errors"]?.AsArray().FirstOrDefault()?["message"]?.GetValue<string>()
                 ?? response.ReasonPhrase
-                ?? "errore sconosciuto";
+                ?? "unknown error";
             throw new DnsProviderException($"Cloudflare: {message}");
         }
 

@@ -3,27 +3,27 @@ using System.Net;
 namespace Jellyfin.Plugin.RemoteAccess.Dns;
 
 /// <summary>
-/// Provider DNS usato sia per il DDNS (record A) sia per la verifica DNS-01 di Let's Encrypt (record TXT).
+/// DNS provider used both for DDNS (A record) and for the Let's Encrypt DNS-01 challenge (TXT record).
 /// </summary>
 public interface IDnsProvider
 {
-    /// <summary>Nome mostrato nei log.</summary>
+    /// <summary>Name shown in the logs.</summary>
     string Name { get; }
 
-    /// <summary>Punta <paramref name="hostname"/> all'indirizzo <paramref name="address"/>.</summary>
+    /// <summary>Points <paramref name="hostname"/> to <paramref name="address"/>.</summary>
     Task UpdateAddressAsync(string hostname, IPAddress address, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Pubblica il record TXT <c>_acme-challenge.&lt;hostname&gt;</c>.
-    /// Restituisce un identificativo da passare a <see cref="ClearAcmeTxtAsync"/>.
+    /// Publishes the <c>_acme-challenge.&lt;hostname&gt;</c> TXT record.
+    /// Returns an identifier to pass to <see cref="ClearAcmeTxtAsync"/>.
     /// </summary>
     Task<string?> SetAcmeTxtAsync(string hostname, string value, CancellationToken cancellationToken);
 
-    /// <summary>Rimuove il record TXT creato da <see cref="SetAcmeTxtAsync"/>.</summary>
+    /// <summary>Removes the TXT record created by <see cref="SetAcmeTxtAsync"/>.</summary>
     Task ClearAcmeTxtAsync(string hostname, string? handle, CancellationToken cancellationToken);
 }
 
-/// <summary>Errore restituito da un provider DNS, con messaggio leggibile per la dashboard.</summary>
+/// <summary>Error returned by a DNS provider, with a readable message for the dashboard.</summary>
 public class DnsProviderException : Exception
 {
     public DnsProviderException(string message)

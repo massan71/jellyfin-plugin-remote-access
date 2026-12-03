@@ -2,23 +2,23 @@ using MediaBrowser.Model.Plugins;
 
 namespace Jellyfin.Plugin.RemoteAccess.Configuration;
 
-/// <summary>Metodo con cui il server viene reso raggiungibile da Internet.</summary>
+/// <summary>How the server is made reachable from the Internet.</summary>
 public enum AccessMethod
 {
-    /// <summary>Nessun accesso remoto gestito dal plugin.</summary>
+    /// <summary>No remote access managed by the plugin.</summary>
     None = 0,
 
-    /// <summary>Port forwarding automatico via UPnP / NAT-PMP (richiede IP pubblico, no CGNAT).</summary>
+    /// <summary>Automatic port forwarding via UPnP / NAT-PMP (needs a public IP, no CGNAT).</summary>
     PortMapping = 1,
 
-    /// <summary>Tailscale Funnel (funziona dietro CGNAT, banda limitata). Fase 2.</summary>
+    /// <summary>Tailscale Funnel (works behind CGNAT, limited bandwidth). Phase 2.</summary>
     TailscaleFunnel = 2,
 
-    /// <summary>Relay su VPS dell'utente (WireGuard / frp). Fase 2.</summary>
+    /// <summary>Relay on the user's VPS (WireGuard / frp). Phase 2.</summary>
     VpsRelay = 3
 }
 
-/// <summary>Valori ammessi per <see cref="PluginConfiguration.DdnsProvider"/>.</summary>
+/// <summary>Allowed values for <see cref="PluginConfiguration.DdnsProvider"/>.</summary>
 public static class DdnsProviders
 {
     public const string None = "none";
@@ -26,66 +26,66 @@ public static class DdnsProviders
     public const string Cloudflare = "cloudflare";
 }
 
-/// <summary>Configurazione salvata del plugin.</summary>
+/// <summary>Saved plugin configuration.</summary>
 public class PluginConfiguration : BasePluginConfiguration
 {
-    /// <summary>Metodo di accesso scelto (dal wizard o manualmente).</summary>
+    /// <summary>Chosen access method (by the wizard or manually).</summary>
     public AccessMethod Method { get; set; } = AccessMethod.None;
 
-    /// <summary>Porta pubblica da aprire sul router (0 = uguale alla porta HTTPS/HTTP locale).</summary>
+    /// <summary>Public port to open on the router (0 = same as the local HTTPS/HTTP port).</summary>
     public int PublicPort { get; set; }
 
-    /// <summary>Durata della mappatura UPnP in secondi; viene rinnovata a metà durata.</summary>
+    /// <summary>UPnP mapping lifetime in seconds; renewed halfway through.</summary>
     public int MappingLifetimeSeconds { get; set; } = 3600;
 
-    /// <summary>Servizio usato per conoscere l'IP pubblico.</summary>
+    /// <summary>Service used to find the public IP.</summary>
     public string PublicIpEndpoint { get; set; } = "https://api.ipify.org";
 
     // --- DDNS ---
 
-    /// <summary>Provider DNS: vedi <see cref="DdnsProviders"/>.</summary>
+    /// <summary>DNS provider: see <see cref="DdnsProviders"/>.</summary>
     public string DdnsProvider { get; set; } = DdnsProviders.None;
 
-    /// <summary>Nome host pubblico, es. "miojellyfin.duckdns.org".</summary>
+    /// <summary>Public hostname, e.g. "myjellyfin.duckdns.org".</summary>
     public string DdnsHostname { get; set; } = string.Empty;
 
-    /// <summary>Token del provider DNS (salvato nella config del server).</summary>
+    /// <summary>DNS provider token (stored in the server configuration).</summary>
     public string DdnsToken { get; set; } = string.Empty;
 
-    /// <summary>Ultimo IP pubblicato con successo.</summary>
+    /// <summary>Last IP published successfully.</summary>
     public string LastPublishedIp { get; set; } = string.Empty;
 
-    /// <summary>Data dell'ultimo aggiornamento DDNS riuscito.</summary>
+    /// <summary>Time of the last successful DDNS update.</summary>
     public DateTime? LastDdnsUpdateUtc { get; set; }
 
-    /// <summary>Ultimo errore DDNS, vuoto se tutto ok.</summary>
+    /// <summary>Last DDNS error, empty if everything is fine.</summary>
     public string LastDdnsError { get; set; } = string.Empty;
 
-    // --- Certificato Let's Encrypt (DNS-01) ---
+    // --- Let's Encrypt certificate (DNS-01) ---
 
-    /// <summary>Ottenere e rinnovare un certificato Let's Encrypt via DNS-01.</summary>
+    /// <summary>Obtain and renew a Let's Encrypt certificate via DNS-01.</summary>
     public bool EnableAcme { get; set; }
 
-    /// <summary>Email per la registrazione ACME (avvisi di scadenza).</summary>
+    /// <summary>Email for ACME registration (expiry notices).</summary>
     public string AcmeEmail { get; set; } = string.Empty;
 
-    /// <summary>L'amministratore ha accettato i termini di Let's Encrypt.</summary>
+    /// <summary>The administrator accepted the Let's Encrypt terms.</summary>
     public bool AcmeAcceptTerms { get; set; }
 
-    /// <summary>Usa l'ambiente di prova di Let's Encrypt (certificati non validi, limiti più larghi).</summary>
+    /// <summary>Use the Let's Encrypt staging environment (untrusted certificates, looser limits).</summary>
     public bool AcmeUseStaging { get; set; }
 
-    /// <summary>Scadenza del certificato attuale.</summary>
+    /// <summary>Expiry date of the current certificate.</summary>
     public DateTime? CertificateExpiresUtc { get; set; }
 
-    /// <summary>Ultimo tentativo di emissione, per non superare i limiti di Let's Encrypt.</summary>
+    /// <summary>Last issuance attempt, to stay within Let's Encrypt rate limits.</summary>
     public DateTime? LastAcmeAttemptUtc { get; set; }
 
-    /// <summary>Ultimo errore ACME, vuoto se tutto ok.</summary>
+    /// <summary>Last ACME error, empty if everything is fine.</summary>
     public string LastAcmeError { get; set; } = string.Empty;
 
-    // --- Sicurezza ---
+    // --- Security ---
 
-    /// <summary>Bitrate massimo suggerito per gli utenti remoti (bit/s), 0 = non toccare.</summary>
+    /// <summary>Suggested maximum bitrate for remote users (bit/s), 0 = leave unchanged.</summary>
     public int RemoteBitrateLimit { get; set; } = 8_000_000;
 }

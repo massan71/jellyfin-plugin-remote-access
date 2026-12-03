@@ -1,91 +1,99 @@
-# Remote Access Wizard — plugin Jellyfin
+# Remote Access Wizard — Jellyfin plugin
 
-Rende Jellyfin raggiungibile da Internet con il minimo intervento dell'utente.
-Destinazione: **Jellyfin 10.11** (.NET 9).
+Makes Jellyfin reachable from the Internet with minimal setup.
+Target: **Jellyfin 10.11** (.NET 9).
 
-> Stato: **0.2.3**. Compila contro Jellyfin.Controller **10.11.0** (versione minima, tenuta fissa di
-> proposito: compilare contro una 10.11.x più recente impedisce il caricamento sui server più vecchi).
-> Collaudato su Jellyfin 10.11 (Linux): UPnP, DuckDNS e Let's Encrypt funzionano end-to-end. Cloudflare DNS non ancora provato.
-> Nota: molti router non permettono di raggiungere l'IP pubblico dalla rete di casa (NAT loopback): prova l'accesso esterno da rete mobile.
+> Status: **0.2.4**. Built against Jellyfin.Controller **10.11.0** (the minimum version, pinned on
+> purpose: building against a newer 10.11.x prevents the plugin from loading on older servers).
+> Tested on Jellyfin 10.11 (Linux): UPnP, DuckDNS and Let's Encrypt work end-to-end. Cloudflare DNS not tested yet.
+> Note: many routers do not let you reach the public IP from inside the home network (no NAT loopback):
+> test external access from a mobile network.
 
-## Cosa fa
+## Features
 
-| Funzione | File |
+| Feature | File |
 |---|---|
-| Diagnosi: IP pubblico, router UPnP/NAT-PMP, CGNAT / doppio NAT, Docker, metodo consigliato | `Network/NetworkDiagnostics.cs` |
-| Apertura e rinnovo automatico della porta sul router (sostituisce l'auto port forward rimosso in Jellyfin 10.11) | `Network/PortMappingService.cs` |
-| DDNS: DuckDNS o Cloudflare DNS, aggiornato quando cambia l'IP (controllo ogni 5 minuti) | `Dns/`, `Services/DdnsUpdater.cs` |
-| Certificato Let's Encrypt via DNS-01 (niente porta 80), RSA 2048, rinnovo 30 giorni prima della scadenza | `Certificates/AcmeCertificateService.cs` |
-| Controlli di sicurezza: utenti senza password, nessun blocco dopo login falliti | `Services/SecurityAudit.cs` |
-| Servizio in background che mantiene porta, DNS e certificato | `Services/RemoteAccessHostedService.cs` |
-| API admin `/RemoteAccessWizard/{Diagnostics,Security,Status,Apply,Ddns/Update,Certificate/Issue}` | `Api/RemoteAccessController.cs` |
-| Pagina nella dashboard con wizard in 5 passi | `Configuration/configPage.html` |
+| Diagnostics: public IP, UPnP/NAT-PMP router, CGNAT / double NAT, Docker, recommended method | `Network/NetworkDiagnostics.cs` |
+| Automatic port opening and renewal on the router (replaces the auto port forwarding removed in Jellyfin 10.11) | `Network/PortMappingService.cs` |
+| DDNS: DuckDNS or Cloudflare DNS, updated when the IP changes (checked every 5 minutes) | `Dns/`, `Services/DdnsUpdater.cs` |
+| Let's Encrypt certificate via DNS-01 (no port 80), RSA 2048, renewed 30 days before expiry | `Certificates/AcmeCertificateService.cs` |
+| Security checks: users without a password, no lockout after failed logins | `Services/SecurityAudit.cs` |
+| Background service that maintains the port, DNS and certificate | `Services/RemoteAccessHostedService.cs` |
+| Admin API `/RemoteAccessWizard/{Diagnostics,Security,Status,Apply,Ddns/Update,Certificate/Issue}` | `Api/RemoteAccessController.cs` |
+| 5-step wizard page in the dashboard | `Configuration/configPage.html` |
 
-### Come funziona il certificato
+### How the certificate works
 
-1. Il plugin registra (o riusa) un account Let's Encrypt con una chiave salvata nella cartella dati del plugin.
-2. Pubblica il record `_acme-challenge.<host>` tramite il provider DNS e aspetta fino a 3 minuti
-   che sia visibile da un resolver pubblico (DNS-over-HTTPS di 1.1.1.1).
-3. Let's Encrypt verifica il record; il plugin genera la chiave, ottiene il certificato e crea un
-   PKCS#12 (`certificate.pfx`, permessi 600) con una password casuale.
-4. Imposta in Jellyfin `CertificatePath`, `CertificatePassword` e `EnableHttps`, e segnala che serve
-   un **riavvio**: Kestrel carica il certificato solo all'avvio.
-5. Dopo un errore non riprova automaticamente per 6 ore, per restare nei limiti di Let's Encrypt.
-   Per i test c'è l'opzione "Ambiente di prova" (staging).
+1. The plugin registers (or reuses) a Let's Encrypt account with a key stored in the plugin's data folder.
+2. It publishes the `_acme-challenge.<host>` record through the DNS provider and waits up to 3 minutes
+   for it to be visible to a public resolver (1.1.1.1 DNS-over-HTTPS).
+3. Let's Encrypt validates the record; the plugin generates the key, obtains the certificate and creates a
+   PKCS#12 file (`certificate.pfx`, mode 600) with a random password.
+4. It sets `CertificatePath`, `CertificatePassword` and `EnableHttps` in Jellyfin and flags that a
+   **restart** is needed: Kestrel only loads the certificate at startup.
+5. After a failure it does not retry automatically for 6 hours, to stay within Let's Encrypt rate limits.
+   For testing there is a "Staging environment" option.
 
-### Provider DNS
+### DNS providers
 
-- **DuckDNS**: gratuito, basta il token dal sito. Nome host `qualcosa.duckdns.org`.
-- **Cloudflare DNS**: dominio proprio, API token con permesso *Zone → DNS → Edit*. Il record A viene
-  sempre creato **senza proxy**: lo streaming attraverso il proxy Cloudflare viola i loro termini.
+- **DuckDNS**: free, you only need the token from the website. Hostname `something.duckdns.org`.
+- **Cloudflare DNS**: your own domain, API token with the *Zone → DNS → Edit* permission. The A record is
+  always created **without the proxy**: streaming through the Cloudflare proxy violates their terms.
 
 ## Roadmap
 
-**Fase 1 — rete con IP pubblico**
+**Phase 1 — network with a public IP**
 - [x] DDNS (DuckDNS, Cloudflare DNS)
-- [x] Certificato Let's Encrypt via DNS-01 con rinnovo automatico
-- [ ] Impostazione dell'URL pubblico pubblicato e applicazione del limite di bitrate per gli utenti remoti
-- [ ] Test di raggiungibilità dall'esterno
-- [ ] Blocco dell'apertura della porta se HTTPS è spento o ci sono utenti senza password
-- [ ] Riavvio automatico opzionale dopo il rinnovo (oggi serve un riavvio manuale ogni ~60 giorni)
+- [x] Let's Encrypt certificate via DNS-01 with automatic renewal
+- [ ] Set the published public URL and apply the bitrate limit for remote users
+- [ ] External reachability test
+- [ ] Refuse to open the port if HTTPS is off or some users have no password
+- [ ] Optional automatic restart after renewal (today a manual restart is needed every ~60 days)
 
-**Fase 2 — dietro CGNAT**
-- [ ] Tailscale Funnel (processo figlio `tailscale`, porte 443/8443/10000, banda limitata)
-- [ ] Relay su VPS (WireGuard o frp) con aggiunta dell'IP del relay ai `KnownProxies`
-- Cloudflare Tunnel **escluso come metodo predefinito**: i termini Cloudflare vietano lo streaming video sui piani Free/Pro/Business.
+**Phase 2 — behind CGNAT**
+- [ ] Tailscale Funnel (`tailscale` child process, ports 443/8443/10000, limited bandwidth)
+- [ ] VPS relay (WireGuard or frp), adding the relay IP to `KnownProxies`
+- Cloudflare Tunnel is **not a default method**: Cloudflare's terms forbid video streaming on the Free/Pro/Business plans.
 
-## Compilazione
+## Building
 
-Serve l'SDK .NET 9 (la formula Homebrew non richiede la password di amministratore):
+You need the .NET 9 SDK. On macOS the Homebrew formula does not require an administrator password:
 
 ```bash
 brew install dotnet@9
 ```
 
 ```bash
-cd JellyfinRemoteAccess/Jellyfin.Plugin.RemoteAccess && DOTNET_ROOT=/opt/homebrew/opt/dotnet@9/libexec /opt/homebrew/opt/dotnet@9/bin/dotnet publish -c Release -o ../artifacts
+cd Jellyfin.Plugin.RemoteAccess && DOTNET_ROOT=/opt/homebrew/opt/dotnet@9/libexec /opt/homebrew/opt/dotnet@9/bin/dotnet publish -c Release -o ../artifacts
 ```
 
-## Installazione dal catalogo (consigliata)
+With the SDK on your `PATH` (Linux, Windows) a plain `dotnet publish -c Release -o ../artifacts` is enough.
 
-1. Dashboard → **Catalogo** → ⚙️ Repository → **+** e aggiungi:
-   - Nome: `Remote Access Wizard`
+## Installing from the catalog (recommended)
+
+1. Dashboard → **Catalog** → ⚙️ Repositories → **+** and add:
+   - Name: `Remote Access Wizard`
    - URL: `https://raw.githubusercontent.com/massan71/jellyfin-plugin-remote-access/main/manifest.json`
-2. Nel catalogo installa **Remote Access Wizard** e riavvia Jellyfin.
+2. Install **Remote Access Wizard** from the catalog and restart Jellyfin.
 
-Così Jellyfin riceve anche gli aggiornamenti, e la pagina del plugin non mostra più l'avviso
-"Errore durante la costruzione dei dettagli del plugin" (appare per i plugin installati a mano,
-che Jellyfin non trova in nessun repository).
+This way Jellyfin also gets updates, and the plugin page no longer shows the warning
+"An error occurred while getting the plugin details from the repository" (shown for manually
+installed plugins that Jellyfin cannot find in any repository).
 
-## Installazione manuale
+If `raw.githubusercontent.com` is blocked on your network, the same manifest is available at
+`https://cdn.jsdelivr.net/gh/massan71/jellyfin-plugin-remote-access@main/manifest.json`
+(the CDN can take a few hours to pick up a new version).
 
-1. Copia in `<cartella dati Jellyfin>/plugins/RemoteAccessWizard_0.2.3.0/` i file dello zip della release:
+## Manual installation
+
+1. Copy the files from the release zip into `<Jellyfin data folder>/plugins/RemoteAccessWizard_0.2.4.0/`:
    `Jellyfin.Plugin.RemoteAccess.dll`, `Mono.Nat.dll`, `Certes.dll`, `BouncyCastle.Cryptography.dll`.
-2. Riavvia Jellyfin.
-3. Dashboard → Plugin → **Remote Access Wizard**.
+   On Linux, make sure the folder is owned by the `jellyfin` user.
+2. Restart Jellyfin.
+3. Dashboard → Plugins → **Remote Access Wizard**.
 
-Con Docker, l'UPnP funziona solo con `network_mode: host`.
+With Docker, UPnP only works with `network_mode: host`.
 
-## Licenza
+## License
 
-[GPL-3.0](LICENSE), come gli altri plugin Jellyfin.
+[GPL-3.0](LICENSE), like the other Jellyfin plugins.

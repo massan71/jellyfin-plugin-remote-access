@@ -1,24 +1,25 @@
-# Manifest per jprm (Jellyfin Plugin Repository Manager)
+# Manifest for jprm (Jellyfin Plugin Repository Manager)
 name: "Remote Access Wizard"
 guid: "44ab7aab-958d-479a-b235-4c27021c605d"
-version: "0.2.3.0"
+version: "0.2.4.0"
 targetAbi: "10.11.0.0"
 framework: "net9.0"
-overview: "Accesso a Jellyfin da Internet con configurazione minima"
+overview: "Reach Jellyfin from the Internet with minimal setup"
 description: >
-  Diagnosi di rete (IP pubblico, CGNAT, UPnP, Docker), apertura automatica della porta
-  sul router via UPnP / NAT-PMP, controlli di sicurezza, DDNS (DuckDNS, Cloudflare) e
-  certificati Let's Encrypt via DNS-01. In arrivo: Tailscale Funnel e relay su VPS.
+  Network diagnostics (public IP, CGNAT, UPnP, Docker), automatic port forwarding on the
+  router via UPnP / NAT-PMP, security checks, DDNS (DuckDNS, Cloudflare) and Let's Encrypt
+  certificates via DNS-01. Coming soon: Tailscale Funnel and VPS relay.
 category: "General"
-owner: "max"
+owner: "massan71"
 artifacts:
   - "Jellyfin.Plugin.RemoteAccess.dll"
   - "Mono.Nat.dll"
   - "Certes.dll"
   - "BouncyCastle.Cryptography.dll"
 changelog: >
-  0.2.3: chiusura sul router delle porte non più usate (porta cambiata, mappature rimaste da configurazioni precedenti).
-  0.2.2: apertura porta permanente per i router UPnP che rifiutano quelle a tempo (errore 725).
-  0.2.1: catalogo Jellyfin (manifest.json) e versione dell'assembly corretta.
-  0.2.0: DDNS (DuckDNS, Cloudflare DNS) e certificato Let's Encrypt via DNS-01 con rinnovo automatico.
-  0.1.0: primo scheletro (diagnosi, UPnP, controlli di sicurezza, pagina di configurazione).
+  0.2.4: user interface, messages, logs and documentation translated to English.
+  0.2.3: ports no longer in use are closed on the router (changed port, mappings left over from previous configurations).
+  0.2.2: permanent port mapping for UPnP routers that reject timed ones (error 725).
+  0.2.1: Jellyfin catalog (manifest.json) and correct assembly version.
+  0.2.0: DDNS (DuckDNS, Cloudflare DNS) and Let's Encrypt certificate via DNS-01 with automatic renewal.
+  0.1.0: first skeleton (diagnostics, UPnP, security checks, configuration page).

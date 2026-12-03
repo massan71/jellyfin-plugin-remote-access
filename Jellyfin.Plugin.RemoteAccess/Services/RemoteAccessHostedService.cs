@@ -9,8 +9,8 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Plugin.RemoteAccess.Services;
 
 /// <summary>
-/// Servizio in background: mantiene attivo il metodo di accesso scelto
-/// (rinnovo della porta sul router, in futuro tunnel, DDNS e certificati).
+/// Background service: keeps the chosen access method running
+/// (router port renewal, DDNS and certificates; tunnels in the future).
 /// </summary>
 public class RemoteAccessHostedService : BackgroundService
 {
@@ -36,7 +36,7 @@ public class RemoteAccessHostedService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // Lascia finire l'avvio del server prima di toccare la rete.
+        // Let the server finish starting before touching the network.
         await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken).ConfigureAwait(false);
 
         while (!stoppingToken.IsCancellationRequested)
@@ -45,7 +45,7 @@ public class RemoteAccessHostedService : BackgroundService
             var interval = TimeSpan.FromMinutes(15);
             if (config.Method == AccessMethod.PortMapping)
             {
-                interval = TimeSpan.FromMinutes(5); // ricontrolla l'IP pubblico più spesso
+                interval = TimeSpan.FromMinutes(5); // check the public IP more often
             }
 
             try
@@ -59,23 +59,23 @@ public class RemoteAccessHostedService : BackgroundService
 
                     case AccessMethod.TailscaleFunnel:
                     case AccessMethod.VpsRelay:
-                        // TODO Fase 2: avviare e controllare il processo del tunnel.
-                        _logger.LogDebug("Metodo {Method} non ancora implementato", config.Method);
+                        // TODO Phase 2: start and monitor the tunnel process.
+                        _logger.LogDebug("Method {Method} not implemented yet", config.Method);
                         break;
                 }
 
-                // Il DDNS serve solo quando il server è raggiungibile direttamente (IP pubblico).
+                // DDNS is only needed when the server is reached directly (public IP).
                 if (config.Method == AccessMethod.PortMapping)
                 {
                     await _ddns.UpdateAsync(force: false, stoppingToken).ConfigureAwait(false);
                 }
 
-                // Il certificato usa solo il TXT, quindi va bene con qualsiasi metodo.
+                // The certificate only uses a TXT record, so it works with any method.
                 await _acme.EnsureCertificateAsync(force: false, stoppingToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _logger.LogError(ex, "Errore nel ciclo di mantenimento dell'accesso remoto");
+                _logger.LogError(ex, "Error in the remote access maintenance loop");
             }
 
             await Task.Delay(interval, stoppingToken).ConfigureAwait(false);
@@ -97,7 +97,7 @@ public class RemoteAccessHostedService : BackgroundService
 
         await _portMapping.EnsureMappingAsync(privatePort, publicPort, lifetime, ct).ConfigureAwait(false);
 
-        // Rinnova a metà della durata della mappatura.
+        // Renew halfway through the mapping lifetime.
         return TimeSpan.FromSeconds(lifetime / 2.0);
     }
 }

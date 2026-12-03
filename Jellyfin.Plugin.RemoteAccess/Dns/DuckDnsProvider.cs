@@ -3,8 +3,8 @@ using System.Net;
 namespace Jellyfin.Plugin.RemoteAccess.Dns;
 
 /// <summary>
-/// DuckDNS (gratuito). Il token è quello mostrato su duckdns.org dopo il login.
-/// DuckDNS gestisce un solo TXT per dominio, valido anche per <c>_acme-challenge</c>.
+/// DuckDNS (free). The token is the one shown on duckdns.org after logging in.
+/// DuckDNS handles a single TXT record per domain, which also works for <c>_acme-challenge</c>.
 /// </summary>
 public class DuckDnsProvider : IDnsProvider
 {
@@ -33,17 +33,17 @@ public class DuckDnsProvider : IDnsProvider
     public async Task ClearAcmeTxtAsync(string hostname, string? handle, CancellationToken cancellationToken)
         => await CallAsync($"domains={Domain(hostname)}&txt=removed&clear=true", cancellationToken).ConfigureAwait(false);
 
-    /// <summary>"miojellyfin.duckdns.org" → "miojellyfin".</summary>
+    /// <summary>"myjellyfin.duckdns.org" → "myjellyfin".</summary>
     internal static string Domain(string hostname)
     {
         var host = hostname.Trim().TrimEnd('.').ToLowerInvariant();
         if (!host.EndsWith(Suffix, StringComparison.Ordinal))
         {
-            throw new DnsProviderException($"Con DuckDNS il nome host deve finire con {Suffix}.");
+            throw new DnsProviderException($"With DuckDNS the hostname must end with {Suffix}.");
         }
 
         var sub = host[..^Suffix.Length];
-        // Per "a.b.duckdns.org" DuckDNS vuole solo l'ultima etichetta prima del suffisso.
+        // For "a.b.duckdns.org" DuckDNS only wants the last label before the suffix.
         var lastDot = sub.LastIndexOf('.');
         return lastDot >= 0 ? sub[(lastDot + 1)..] : sub;
     }
@@ -54,7 +54,7 @@ public class DuckDnsProvider : IDnsProvider
         var body = (await _http.GetStringAsync(url, cancellationToken).ConfigureAwait(false)).Trim();
         if (!body.StartsWith("OK", StringComparison.Ordinal))
         {
-            throw new DnsProviderException("DuckDNS ha rifiutato la richiesta: controlla nome host e token.");
+            throw new DnsProviderException("DuckDNS rejected the request: check the hostname and token.");
         }
     }
 }

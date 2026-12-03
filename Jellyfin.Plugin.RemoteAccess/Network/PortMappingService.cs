@@ -4,8 +4,8 @@ using Mono.Nat;
 namespace Jellyfin.Plugin.RemoteAccess.Network;
 
 /// <summary>
-/// Apre e chiude la porta sul router tramite UPnP / NAT-PMP (libreria Mono.Nat).
-/// Sostituisce il port forwarding automatico rimosso da Jellyfin 10.11.
+/// Opens and closes the port on the router via UPnP / NAT-PMP (Mono.Nat library).
+/// Replaces the automatic port forwarding removed in Jellyfin 10.11.
 /// </summary>
 public class PortMappingService
 {
@@ -22,10 +22,10 @@ public class PortMappingService
         _logger = logger;
     }
 
-    /// <summary>Porta pubblica attualmente mappata, se presente.</summary>
+    /// <summary>Currently mapped public port, if any.</summary>
     public int? ActivePublicPort => _activeMapping?.PublicPort;
 
-    /// <summary>Cerca un router UPnP/NAT-PMP sulla rete locale.</summary>
+    /// <summary>Looks for a UPnP/NAT-PMP router on the local network.</summary>
     public async Task<INatDevice?> DiscoverAsync(TimeSpan timeout, CancellationToken cancellationToken)
     {
         if (_device is not null)
@@ -44,7 +44,7 @@ public class PortMappingService
             _device = winner == found.Task ? found.Task.Result : null;
             if (_device is not null)
             {
-                _logger.LogInformation("Trovato router {Type} a {Address}", _device.NatProtocol, _device.DeviceEndpoint);
+                _logger.LogInformation("Found {Type} router at {Address}", _device.NatProtocol, _device.DeviceEndpoint);
             }
 
             return _device;
@@ -60,7 +60,7 @@ public class PortMappingService
         }
     }
 
-    /// <summary>Crea (o rinnova) la mappatura TCP privata -> pubblica.</summary>
+    /// <summary>Creates (or renews) the private -> public TCP mapping.</summary>
     public async Task<bool> EnsureMappingAsync(int privatePort, int publicPort, int lifetimeSeconds, CancellationToken cancellationToken)
     {
         await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -69,11 +69,11 @@ public class PortMappingService
             var device = await DiscoverAsync(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
             if (device is null)
             {
-                _logger.LogWarning("Nessun router UPnP/NAT-PMP disponibile: impossibile aprire la porta {Port}", publicPort);
+                _logger.LogWarning("No UPnP/NAT-PMP router available: cannot open port {Port}", publicPort);
                 return false;
             }
 
-            // La porta è cambiata (es. HTTP → HTTPS, o porta pubblica modificata): chiudi la vecchia.
+            // The port changed (e.g. HTTP → HTTPS, or a different public port): close the old one.
             if (_activeMapping is { } previous
                 && (previous.PublicPort != publicPort || previous.PrivatePort != privatePort))
             {
@@ -81,8 +81,8 @@ public class PortMappingService
                 _activeMapping = null;
             }
 
-            // Una volta per avvio: chiudi le porte lasciate aperte da configurazioni precedenti
-            // (mappature permanenti, crash, porta cambiata a server spento).
+            // Once per startup: close ports left open by previous configurations
+            // (permanent mappings, crashes, port changed while the server was off).
             if (!_orphansCleaned)
             {
                 await RemoveOrphanMappingsAsync(device, privatePort, publicPort).ConfigureAwait(false);
@@ -96,11 +96,11 @@ public class PortMappingService
             }
             catch (MappingException ex) when (device.NatProtocol == NatProtocol.Upnp && lifetimeSeconds > 0)
             {
-                // Molti router UPnP accettano solo mappature permanenti (errore 725
-                // OnlyPermanentLeasesSupported) e Mono.Nat non lo gestisce: riprova con durata 0.
-                // Solo per UPnP: in NAT-PMP una durata 0 significa "cancella la mappatura".
+                // Many UPnP routers only accept permanent mappings (error 725
+                // OnlyPermanentLeasesSupported) and Mono.Nat does not handle it: retry with lifetime 0.
+                // UPnP only: in NAT-PMP a lifetime of 0 means "delete the mapping".
                 _logger.LogWarning(
-                    "Il router ha rifiutato una mappatura a tempo (errore {Code}: {Message}), riprovo con una permanente",
+                    "The router rejected a timed mapping (error {Code}: {Message}), retrying with a permanent one",
                     ex.ErrorCode,
                     ex.ErrorText);
                 var permanent = new Mapping(Protocol.Tcp, privatePort, publicPort, 0, MappingDescription);
@@ -108,7 +108,7 @@ public class PortMappingService
             }
 
             _logger.LogInformation(
-                "Porta {Public} -> {Private} aperta sul router via {Protocol}",
+                "Port {Public} -> {Private} opened on the router via {Protocol}",
                 publicPort,
                 privatePort,
                 device.NatProtocol);
@@ -118,7 +118,7 @@ public class PortMappingService
         {
             _logger.LogError(
                 ex,
-                "Il router ha rifiutato la mappatura della porta {Port} (errore {Code}: {Message})",
+                "The router rejected the mapping for port {Port} (error {Code}: {Message})",
                 publicPort,
                 ex.ErrorCode,
                 ex.ErrorText);
@@ -131,9 +131,9 @@ public class PortMappingService
     }
 
     /// <summary>
-    /// Rimuove dal router le mappature create da questo plugin con porte diverse da quelle attuali.
-    /// Solo UPnP permette di elencare le mappature; con NAT-PMP non serve, perché scadono da sole.
-    /// Nota: se più server sulla stessa rete usano il plugin, ognuno deve usare porte pubbliche diverse.
+    /// Removes from the router the mappings created by this plugin whose ports differ from the current ones.
+    /// Only UPnP can list mappings; NAT-PMP does not need it because mappings expire on their own.
+    /// Note: if several servers on the same network use this plugin, each must use a different public port.
     /// </summary>
     private async Task RemoveOrphanMappingsAsync(INatDevice device, int privatePort, int publicPort)
     {
@@ -149,7 +149,7 @@ public class PortMappingService
         }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "Il router non permette di elencare le mappature: salto la pulizia");
+            _logger.LogDebug(ex, "The router does not allow listing mappings: skipping cleanup");
             return;
         }
 
@@ -170,17 +170,17 @@ public class PortMappingService
         {
             await device.DeletePortMapAsync(mapping).ConfigureAwait(false);
             _logger.LogInformation(
-                "Porta {Public} -> {Private} non più usata, chiusa sul router",
+                "Port {Public} -> {Private} no longer used, closed on the router",
                 mapping.PublicPort,
                 mapping.PrivatePort);
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Impossibile chiudere la vecchia porta {Port} sul router", mapping.PublicPort);
+            _logger.LogWarning(ex, "Could not close old port {Port} on the router", mapping.PublicPort);
         }
     }
 
-    /// <summary>Rimuove la mappatura creata dal plugin.</summary>
+    /// <summary>Removes the mapping created by the plugin.</summary>
     public async Task RemoveMappingAsync()
     {
         await _lock.WaitAsync().ConfigureAwait(false);
@@ -192,12 +192,12 @@ public class PortMappingService
             }
 
             await _device.DeletePortMapAsync(_activeMapping).ConfigureAwait(false);
-            _logger.LogInformation("Porta {Port} chiusa sul router", _activeMapping.PublicPort);
+            _logger.LogInformation("Port {Port} closed on the router", _activeMapping.PublicPort);
             _activeMapping = null;
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Chiusura della porta sul router non riuscita");
+            _logger.LogWarning(ex, "Closing the port on the router failed");
         }
         finally
         {

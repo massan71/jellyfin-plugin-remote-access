@@ -13,18 +13,18 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Plugin.RemoteAccess.Certificates;
 
 /// <summary>
-/// Ottiene e rinnova un certificato Let's Encrypt con la verifica DNS-01,
-/// così non serve aprire la porta 80. Il certificato viene salvato in PKCS#12
-/// e impostato come certificato HTTPS di Jellyfin.
+/// Obtains and renews a Let's Encrypt certificate with the DNS-01 challenge,
+/// so port 80 does not need to be opened. The certificate is saved as PKCS#12
+/// and set as Jellyfin's HTTPS certificate.
 /// </summary>
 public class AcmeCertificateService
 {
     private const string PfxFileName = "certificate.pfx";
 
-    /// <summary>Rinnova quando mancano meno di 30 giorni alla scadenza.</summary>
+    /// <summary>Renew when less than 30 days are left before expiry.</summary>
     private static readonly TimeSpan RenewBefore = TimeSpan.FromDays(30);
 
-    /// <summary>Dopo un errore aspetta prima di riprovare, per restare nei limiti di Let's Encrypt.</summary>
+    /// <summary>After a failure, wait before retrying to stay within Let's Encrypt rate limits.</summary>
     private static readonly TimeSpan RetryAfterFailure = TimeSpan.FromHours(6);
 
     private readonly DnsProviderFactory _providers;
@@ -45,42 +45,42 @@ public class AcmeCertificateService
         _logger = logger;
     }
 
-    /// <summary>Percorso del file PFX gestito dal plugin.</summary>
+    /// <summary>Path of the PFX file managed by the plugin.</summary>
     public static string PfxPath => Path.Combine(Plugin.Instance!.DataFolderPath, PfxFileName);
 
-    /// <summary>Motivo per cui l'emissione non può partire, oppure null se è tutto configurato.</summary>
+    /// <summary>Why issuance cannot start, or null if everything is configured.</summary>
     public static string? MissingPrerequisite(PluginConfiguration config)
     {
         if (!config.EnableAcme)
         {
-            return "Certificato automatico disattivato.";
+            return "Automatic certificate is disabled.";
         }
 
         if (!config.AcmeAcceptTerms)
         {
-            return "Devi accettare i termini di Let's Encrypt.";
+            return "You must accept the Let's Encrypt terms.";
         }
 
         if (string.IsNullOrWhiteSpace(config.AcmeEmail))
         {
-            return "Manca l'email per Let's Encrypt.";
+            return "The email address for Let's Encrypt is missing.";
         }
 
         if (config.DdnsProvider == DdnsProviders.None
             || string.IsNullOrWhiteSpace(config.DdnsHostname)
             || string.IsNullOrWhiteSpace(config.DdnsToken))
         {
-            return "Serve un provider DNS configurato (DuckDNS o Cloudflare) per la verifica DNS-01.";
+            return "A DNS provider (DuckDNS or Cloudflare) must be configured for the DNS-01 challenge.";
         }
 
         return null;
     }
 
     /// <summary>
-    /// Emette o rinnova il certificato se serve. Con <paramref name="force"/> ignora
-    /// la scadenza e l'attesa dopo un errore.
+    /// Issues or renews the certificate if needed. With <paramref name="force"/> it ignores
+    /// the expiry date and the wait after a failure.
     /// </summary>
-    /// <returns>true se è stato emesso un nuovo certificato.</returns>
+    /// <returns>true if a new certificate was issued.</returns>
     public async Task<bool> EnsureCertificateAsync(bool force, CancellationToken cancellationToken)
     {
         var plugin = Plugin.Instance!;
@@ -105,7 +105,7 @@ public class AcmeCertificateService
 
         if (!await _lock.WaitAsync(0, cancellationToken).ConfigureAwait(false))
         {
-            _logger.LogInformation("Emissione del certificato già in corso");
+            _logger.LogInformation("Certificate issuance already in progress");
             return false;
         }
 
@@ -123,12 +123,12 @@ public class AcmeCertificateService
             plugin.SaveConfiguration();
 
             ApplyToJellyfin(password);
-            _logger.LogInformation("Certificato per {Host} ottenuto, scade il {Expires:u}", config.DdnsHostname, expires);
+            _logger.LogInformation("Certificate for {Host} issued, expires on {Expires:u}", config.DdnsHostname, expires);
             return true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogError(ex, "Emissione del certificato Let's Encrypt fallita");
+            _logger.LogError(ex, "Let's Encrypt certificate issuance failed");
             config.LastAcmeError = ex is AcmeRequestException acme && acme.Error?.Detail is { } detail
                 ? detail
                 : ex.Message;
@@ -148,7 +148,7 @@ public class AcmeCertificateService
             return true;
         }
 
-        // Rinnova anche se il nome host è cambiato rispetto al certificato.
+        // Also renew if the hostname no longer matches the certificate.
         try
         {
             var password = _serverConfig.GetNetworkConfiguration().CertificatePassword;
@@ -171,12 +171,12 @@ public class AcmeCertificateService
     {
         var host = config.DdnsHostname.Trim().TrimEnd('.').ToLowerInvariant();
         var provider = _providers.Create(config)
-            ?? throw new InvalidOperationException("Provider DNS non configurato.");
+            ?? throw new InvalidOperationException("DNS provider is not configured.");
 
         var server = config.AcmeUseStaging ? WellKnownServers.LetsEncryptStagingV2 : WellKnownServers.LetsEncryptV2;
         var acme = new AcmeContext(server, LoadOrCreateAccountKey(config.AcmeUseStaging));
 
-        // Con una chiave già registrata Let's Encrypt restituisce l'account esistente.
+        // With an already registered key, Let's Encrypt returns the existing account.
         await acme.NewAccount(config.AcmeEmail.Trim(), termsOfServiceAgreed: true).ConfigureAwait(false);
 
         var order = await acme.NewOrder([host]).ConfigureAwait(false);
@@ -184,7 +184,7 @@ public class AcmeCertificateService
         var challenge = await authorization.Dns().ConfigureAwait(false);
         var txtValue = acme.AccountKey.DnsTxt(challenge.Token);
 
-        _logger.LogInformation("Pubblico il record TXT di verifica per {Host} tramite {Provider}", host, provider.Name);
+        _logger.LogInformation("Publishing the validation TXT record for {Host} via {Provider}", host, provider.Name);
         var handle = await provider.SetAcmeTxtAsync(host, txtValue, cancellationToken).ConfigureAwait(false);
         try
         {
@@ -193,13 +193,13 @@ public class AcmeCertificateService
                 .ConfigureAwait(false);
             if (!visible)
             {
-                _logger.LogWarning("Il TXT non è ancora visibile dai resolver pubblici, provo comunque la verifica");
+                _logger.LogWarning("The TXT record is not yet visible to public resolvers, trying validation anyway");
             }
 
             await challenge.Validate().ConfigureAwait(false);
             await WaitForAuthorizationAsync(authorization, challenge, cancellationToken).ConfigureAwait(false);
 
-            // RSA 2048 per compatibilità con i client più vecchi (TV, box).
+            // RSA 2048 for compatibility with older clients (TVs, set-top boxes).
             var certKey = KeyFactory.NewKey(KeyAlgorithm.RS256);
             var chain = await order.Generate(new CsrInfo { CommonName = host }, certKey).ConfigureAwait(false);
             return BuildPfx(chain.ToPem(), certKey.ToPem(), password);
@@ -212,7 +212,7 @@ public class AcmeCertificateService
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Impossibile rimuovere il record TXT di verifica");
+                _logger.LogWarning(ex, "Could not remove the validation TXT record");
             }
         }
     }
@@ -235,11 +235,11 @@ public class AcmeCertificateService
                 default:
                     var detail = (await challenge.Resource().ConfigureAwait(false)).Error?.Detail;
                     throw new InvalidOperationException(
-                        $"Let's Encrypt non ha validato il dominio ({resource.Status}): {detail ?? "nessun dettaglio"}");
+                        $"Let's Encrypt did not validate the domain ({resource.Status}): {detail ?? "no details"}");
             }
         }
 
-        throw new TimeoutException("Let's Encrypt non ha completato la verifica entro 2 minuti.");
+        throw new TimeoutException("Let's Encrypt did not complete validation within 2 minutes.");
     }
 
     private static IKey LoadOrCreateAccountKey(bool staging)
@@ -255,7 +255,7 @@ public class AcmeCertificateService
         return key;
     }
 
-    /// <summary>Unisce certificato, catena intermedia e chiave privata in un PKCS#12.</summary>
+    /// <summary>Combines certificate, intermediate chain and private key into a PKCS#12.</summary>
     internal static byte[] BuildPfx(string chainPem, string keyPem, string password)
     {
         var all = new X509Certificate2Collection();
@@ -269,7 +269,7 @@ public class AcmeCertificateService
         }
 
         return export.Export(X509ContentType.Pkcs12, password)
-            ?? throw new CryptographicException("Esportazione PKCS#12 fallita.");
+            ?? throw new CryptographicException("PKCS#12 export failed.");
     }
 
     private static DateTime SavePfx(byte[] pfx, string password)
@@ -279,7 +279,7 @@ public class AcmeCertificateService
         return cert.NotAfter.ToUniversalTime();
     }
 
-    /// <summary>Scrive in modo atomico e, su Linux/macOS, leggibile solo dall'utente di Jellyfin.</summary>
+    /// <summary>Writes atomically and, on Linux/macOS, readable only by the Jellyfin user.</summary>
     private static void WritePrivateFile(string path, byte[] content)
     {
         System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -293,7 +293,7 @@ public class AcmeCertificateService
         File.Move(tmp, path, overwrite: true);
     }
 
-    /// <summary>Attiva HTTPS in Jellyfin con il nuovo certificato e segnala che serve un riavvio.</summary>
+    /// <summary>Enables HTTPS in Jellyfin with the new certificate and flags that a restart is needed.</summary>
     private void ApplyToJellyfin(string password)
     {
         var network = _serverConfig.GetNetworkConfiguration();
@@ -302,7 +302,7 @@ public class AcmeCertificateService
         network.EnableHttps = true;
         _serverConfig.SaveConfiguration("network", network);
 
-        // Kestrel carica il certificato solo all'avvio.
+        // Kestrel only loads the certificate at startup.
         _appHost.NotifyPendingRestart();
     }
 }

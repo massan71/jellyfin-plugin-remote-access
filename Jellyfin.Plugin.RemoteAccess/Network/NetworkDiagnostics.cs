@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.RemoteAccess.Network;
 
-/// <summary>Esito della diagnosi di rete, mostrato nella pagina del wizard.</summary>
+/// <summary>Result of the network diagnostics, shown on the wizard page.</summary>
 public sealed record DiagnosticsResult(
     string? PublicIp,
     string? RouterExternalIp,
@@ -16,7 +16,7 @@ public sealed record DiagnosticsResult(
     IReadOnlyList<string> Notes);
 
 /// <summary>
-/// Capisce che tipo di rete ha l'utente e quale metodo di accesso conviene.
+/// Works out what kind of network the user has and which access method fits it.
 /// </summary>
 public class NetworkDiagnostics
 {
@@ -44,7 +44,7 @@ public class NetworkDiagnostics
         var publicIp = await GetPublicIpAsync(config.PublicIpEndpoint, cancellationToken).ConfigureAwait(false);
         if (publicIp is null)
         {
-            notes.Add("Impossibile determinare l'IP pubblico (nessuna connessione o servizio non raggiungibile).");
+            notes.Add("Could not determine the public IP (no connection or service unreachable).");
         }
 
         var device = await _portMapping.DiscoverAsync(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
@@ -57,24 +57,24 @@ public class NetworkDiagnostics
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Il router risponde a UPnP/NAT-PMP ma non restituisce l'IP esterno");
+                _logger.LogWarning(ex, "The router answers UPnP/NAT-PMP but does not return its external IP");
             }
         }
         else
         {
-            notes.Add("Nessun router UPnP/NAT-PMP trovato: abilitalo sul router oppure usa un tunnel.");
+            notes.Add("No UPnP/NAT-PMP router found: enable it on the router or use a tunnel.");
         }
 
         var isCgnat = IsCgnat(routerIp, publicIp);
         if (isCgnat)
         {
-            notes.Add("Rilevato CGNAT o doppio NAT: il port forwarding non basta, serve un tunnel (Tailscale o VPS).");
+            notes.Add("CGNAT or double NAT detected: port forwarding is not enough, a tunnel is needed (Tailscale or VPS).");
         }
 
         var inDocker = File.Exists("/.dockerenv");
         if (inDocker)
         {
-            notes.Add("Jellyfin gira in Docker: UPnP funziona solo con network_mode: host.");
+            notes.Add("Jellyfin runs in Docker: UPnP only works with network_mode: host.");
         }
 
         AccessMethod recommended;
@@ -101,7 +101,7 @@ public class NetworkDiagnostics
             notes);
     }
 
-    /// <summary>IP pubblico IPv4 visto da Internet, oppure null.</summary>
+    /// <summary>Public IPv4 address as seen from the Internet, or null.</summary>
     public Task<IPAddress?> GetPublicIpAsync(CancellationToken cancellationToken)
         => GetPublicIpAsync(Plugin.Instance!.Configuration.PublicIpEndpoint, cancellationToken);
 
@@ -116,14 +116,14 @@ public class NetworkDiagnostics
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            _logger.LogWarning(ex, "Lettura IP pubblico fallita da {Endpoint}", endpoint);
+            _logger.LogWarning(ex, "Reading the public IP from {Endpoint} failed", endpoint);
             return null;
         }
     }
 
     /// <summary>
-    /// CGNAT / doppio NAT: l'IP WAN del router è privato o nel range 100.64.0.0/10,
-    /// oppure non coincide con l'IP visto da Internet.
+    /// CGNAT / double NAT: the router's WAN IP is private or in the 100.64.0.0/10 range,
+    /// or does not match the IP seen from the Internet.
     /// </summary>
     internal static bool IsCgnat(IPAddress? routerExternalIp, IPAddress? publicIp)
     {

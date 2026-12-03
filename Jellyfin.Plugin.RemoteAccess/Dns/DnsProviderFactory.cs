@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Jellyfin.Plugin.RemoteAccess.Dns;
 
-/// <summary>Crea il provider DNS configurato e verifica la propagazione dei record.</summary>
+/// <summary>Creates the configured DNS provider and checks record propagation.</summary>
 public class DnsProviderFactory
 {
     private readonly IHttpClientFactory _httpClientFactory;
@@ -17,7 +17,7 @@ public class DnsProviderFactory
         _logger = logger;
     }
 
-    /// <summary>Restituisce il provider, oppure null se il DDNS non è configurato.</summary>
+    /// <summary>Returns the provider, or null if DDNS is not configured.</summary>
     public IDnsProvider? Create(PluginConfiguration config)
     {
         if (string.IsNullOrWhiteSpace(config.DdnsHostname) || string.IsNullOrWhiteSpace(config.DdnsToken))
@@ -35,8 +35,8 @@ public class DnsProviderFactory
     }
 
     /// <summary>
-    /// Attende che il TXT sia visibile da un resolver pubblico (DNS-over-HTTPS di Cloudflare 1.1.1.1).
-    /// Restituisce false se non compare entro <paramref name="timeout"/>; in quel caso si prova comunque.
+    /// Waits until the TXT record is visible to a public resolver (Cloudflare 1.1.1.1 DNS-over-HTTPS).
+    /// Returns false if it does not appear within <paramref name="timeout"/>; validation is attempted anyway.
     /// </summary>
     public async Task<bool> WaitForTxtAsync(string name, string expected, TimeSpan timeout, CancellationToken cancellationToken)
     {
@@ -62,7 +62,7 @@ public class DnsProviderFactory
             }
             catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException)
             {
-                _logger.LogDebug(ex, "Controllo propagazione DNS fallito, riprovo");
+                _logger.LogDebug(ex, "DNS propagation check failed, retrying");
             }
 
             await Task.Delay(TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
