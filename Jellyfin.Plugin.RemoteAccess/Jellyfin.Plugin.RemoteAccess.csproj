@@ -4,8 +4,8 @@
     <!-- Jellyfin 10.11 gira su .NET 9 -->
     <TargetFramework>net9.0</TargetFramework>
     <RootNamespace>Jellyfin.Plugin.RemoteAccess</RootNamespace>
-    <AssemblyVersion>0.1.0.0</AssemblyVersion>
-    <FileVersion>0.1.0.0</FileVersion>
+    <AssemblyVersion>0.2.1.0</AssemblyVersion>
+    <FileVersion>0.2.1.0</FileVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>

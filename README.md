@@ -3,9 +3,9 @@
 Rende Jellyfin raggiungibile da Internet con il minimo intervento dell'utente.
 Destinazione: **Jellyfin 10.11** (.NET 9).
 
-> Stato: **0.2**. Compila contro Jellyfin.Controller **10.11.0** (versione minima, tenuta fissa di
+> Stato: **0.2.1**. Compila contro Jellyfin.Controller **10.11.0** (versione minima, tenuta fissa di
 > proposito: compilare contro una 10.11.x più recente impedisce il caricamento sui server più vecchi).
-> Non ancora provato con successo su un server reale né contro Let's Encrypt / DuckDNS / Cloudflare.
+> Si avvia su Jellyfin 10.11 (Linux); non ancora collaudato contro Let's Encrypt / DuckDNS / Cloudflare.
 
 ## Cosa fa
 
@@ -65,9 +65,20 @@ brew install dotnet@9
 cd JellyfinRemoteAccess/Jellyfin.Plugin.RemoteAccess && DOTNET_ROOT=/opt/homebrew/opt/dotnet@9/libexec /opt/homebrew/opt/dotnet@9/bin/dotnet publish -c Release -o ../artifacts
 ```
 
+## Installazione dal catalogo (consigliata)
+
+1. Dashboard → **Catalogo** → ⚙️ Repository → **+** e aggiungi:
+   - Nome: `Remote Access Wizard`
+   - URL: `https://raw.githubusercontent.com/massan71/jellyfin-plugin-remote-access/main/manifest.json`
+2. Nel catalogo installa **Remote Access Wizard** e riavvia Jellyfin.
+
+Così Jellyfin riceve anche gli aggiornamenti, e la pagina del plugin non mostra più l'avviso
+"Errore durante la costruzione dei dettagli del plugin" (appare per i plugin installati a mano,
+che Jellyfin non trova in nessun repository).
+
 ## Installazione manuale
 
-1. Copia in `<cartella dati Jellyfin>/plugins/RemoteAccessWizard_0.2.0.0/` questi file da `artifacts/`:
+1. Copia in `<cartella dati Jellyfin>/plugins/RemoteAccessWizard_0.2.1.0/` i file dello zip della release:
    `Jellyfin.Plugin.RemoteAccess.dll`, `Mono.Nat.dll`, `Certes.dll`, `BouncyCastle.Cryptography.dll`.
 2. Riavvia Jellyfin.
 3. Dashboard → Plugin → **Remote Access Wizard**.

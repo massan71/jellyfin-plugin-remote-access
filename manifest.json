@@ -1,0 +1,20 @@
+[
+  {
+    "guid": "44ab7aab-958d-479a-b235-4c27021c605d",
+    "name": "Remote Access Wizard",
+    "overview": "Accesso a Jellyfin da Internet con configurazione minima",
+    "description": "Diagnosi di rete (IP pubblico, CGNAT, UPnP, Docker), apertura automatica della porta sul router via UPnP / NAT-PMP, controlli di sicurezza, DDNS (DuckDNS, Cloudflare) e certificati Let's Encrypt via DNS-01.",
+    "owner": "massan71",
+    "category": "General",
+    "versions": [
+      {
+        "version": "0.2.1.0",
+        "changelog": "Catalogo Jellyfin (manifest.json) e versione dell'assembly corretta.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/massan71/jellyfin-plugin-remote-access/releases/download/v0.2.1/remote-access-wizard_0.2.1.0.zip",
+        "checksum": "17bf8eb01585a2e66a71feb103c88aa6",
+        "timestamp": "2026-12-03T00:00:00Z"
+      }
+    ]
+  }
+]
