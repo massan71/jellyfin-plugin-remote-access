@@ -73,13 +73,38 @@ public class PortMappingService
             }
 
             var requested = new Mapping(Protocol.Tcp, privatePort, publicPort, lifetimeSeconds, MappingDescription);
-            _activeMapping = await device.CreatePortMapAsync(requested).ConfigureAwait(false);
-            _logger.LogInformation("Porta {Public} -> {Private} aperta sul router", publicPort, privatePort);
+            try
+            {
+                _activeMapping = await device.CreatePortMapAsync(requested).ConfigureAwait(false);
+            }
+            catch (MappingException ex) when (device.NatProtocol == NatProtocol.Upnp && lifetimeSeconds > 0)
+            {
+                // Molti router UPnP accettano solo mappature permanenti (errore 725
+                // OnlyPermanentLeasesSupported) e Mono.Nat non lo gestisce: riprova con durata 0.
+                // Solo per UPnP: in NAT-PMP una durata 0 significa "cancella la mappatura".
+                _logger.LogWarning(
+                    "Il router ha rifiutato una mappatura a tempo (errore {Code}: {Message}), riprovo con una permanente",
+                    ex.ErrorCode,
+                    ex.ErrorText);
+                var permanent = new Mapping(Protocol.Tcp, privatePort, publicPort, 0, MappingDescription);
+                _activeMapping = await device.CreatePortMapAsync(permanent).ConfigureAwait(false);
+            }
+
+            _logger.LogInformation(
+                "Porta {Public} -> {Private} aperta sul router via {Protocol}",
+                publicPort,
+                privatePort,
+                device.NatProtocol);
             return true;
         }
         catch (MappingException ex)
         {
-            _logger.LogError(ex, "Il router ha rifiutato la mappatura della porta {Port}", publicPort);
+            _logger.LogError(
+                ex,
+                "Il router ha rifiutato la mappatura della porta {Port} (errore {Code}: {Message})",
+                publicPort,
+                ex.ErrorCode,
+                ex.ErrorText);
             return false;
         }
         finally

@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "0.2.2.0",
+        "changelog": "Apertura porta permanente per i router UPnP che rifiutano quelle a tempo (errore 725); log più chiari sugli errori del router.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/massan71/jellyfin-plugin-remote-access/releases/download/v0.2.2/remote-access-wizard_0.2.2.0.zip",
+        "checksum": "845bd2231b1ab712b9756c619b46e29b",
+        "timestamp": "2026-12-03T12:00:00Z"
+      },
+      {
         "version": "0.2.1.0",
         "changelog": "Catalogo Jellyfin (manifest.json) e versione dell'assembly corretta.",
         "targetAbi": "10.11.0.0",

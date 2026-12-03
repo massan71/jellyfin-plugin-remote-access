@@ -1,7 +1,7 @@
 # Manifest per jprm (Jellyfin Plugin Repository Manager)
 name: "Remote Access Wizard"
 guid: "44ab7aab-958d-479a-b235-4c27021c605d"
-version: "0.2.1.0"
+version: "0.2.2.0"
 targetAbi: "10.11.0.0"
 framework: "net9.0"
 overview: "Accesso a Jellyfin da Internet con configurazione minima"
@@ -17,6 +17,7 @@ artifacts:
   - "Certes.dll"
   - "BouncyCastle.Cryptography.dll"
 changelog: >
+  0.2.2: apertura porta permanente per i router UPnP che rifiutano quelle a tempo (errore 725).
   0.2.1: catalogo Jellyfin (manifest.json) e versione dell'assembly corretta.
   0.2.0: DDNS (DuckDNS, Cloudflare DNS) e certificato Let's Encrypt via DNS-01 con rinnovo automatico.
   0.1.0: primo scheletro (diagnosi, UPnP, controlli di sicurezza, pagina di configurazione).
