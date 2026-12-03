@@ -1,5 +1,7 @@
 # Remote Access Wizard — Jellyfin plugin
 
+![Remote Access Wizard](images/icon.png)
+
 Makes Jellyfin reachable from the Internet with minimal setup.
 Target: **Jellyfin 10.11** (.NET 9).
 

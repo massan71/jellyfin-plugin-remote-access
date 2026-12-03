@@ -6,6 +6,7 @@
     "description": "Network diagnostics (public IP, CGNAT, UPnP, Docker), automatic port forwarding on the router via UPnP / NAT-PMP, security checks, DDNS (DuckDNS, Cloudflare) and Let's Encrypt certificates via DNS-01.",
     "owner": "massan71",
     "category": "General",
+    "imageUrl": "https://raw.githubusercontent.com/massan71/jellyfin-plugin-remote-access/main/images/icon.png",
     "versions": [
       {
         "version": "0.2.4.0",
